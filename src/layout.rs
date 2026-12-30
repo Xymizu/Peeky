@@ -31,7 +31,7 @@ impl Mode {
     }
 }
 
-pub const MIN_W: f32 = 360.0;
+pub const MIN_W: f32 = 400.0;
 pub const MAX_W: f32 = 460.0;
 pub const FORM_W: f32 = 420.0;
 pub const ALERT_W: f32 = 420.0;
@@ -147,6 +147,20 @@ pub fn clamp_offset(offset: f32, edge: Edge, extent: f32, screen_w: f32, screen_
     offset.clamp(-max, max).round() as i32
 }
 
+/// Offset akhir saat drop: auto-center (0) bila berada di sepertiga tengah tepi, lalu di-clamp.
+pub fn snap_offset(edge: Edge, cx: f32, cy: f32, extent: f32, screen_w: f32, screen_h: f32) -> i32 {
+    let (along, from_center) = match edge {
+        Edge::Top | Edge::Bottom => (screen_w, cx - screen_w / 2.0),
+        Edge::Left | Edge::Right => (screen_h, cy - screen_h / 2.0),
+    };
+    let offset = if from_center.abs() <= along / 6.0 {
+        0.0
+    } else {
+        from_center
+    };
+    clamp_offset(offset, edge, extent, screen_w, screen_h)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,7 +182,7 @@ mod tests {
         assert_eq!(clipboard_width(&[]), MIN_W);
         let short = vec!["halo".to_string(), "dunia".to_string()];
         assert_eq!(clipboard_width(&short), MIN_W);
-        let medium = vec!["a".repeat(50)];
+        let medium = vec!["a".repeat(55)];
         let w = clipboard_width(&medium);
         assert!(w > MIN_W && w < MAX_W, "w={w}");
         let long = vec!["a".repeat(200)];
@@ -287,6 +301,50 @@ mod tests {
             -415
         );
         assert_eq!(clamp_offset(12.4, Edge::Top, 220.0, 1920.0, 1080.0), 12);
+    }
+
+    #[test]
+    fn snap_offset_auto_centers_inside_middle_third() {
+        assert_eq!(
+            snap_offset(Edge::Top, 960.0, 10.0, 220.0, 1920.0, 1080.0),
+            0
+        );
+        assert_eq!(
+            snap_offset(Edge::Top, 1280.0, 10.0, 220.0, 1920.0, 1080.0),
+            0
+        );
+        assert_eq!(
+            snap_offset(Edge::Top, 640.0, 10.0, 220.0, 1920.0, 1080.0),
+            0
+        );
+        assert_eq!(
+            snap_offset(Edge::Bottom, 1290.0, 10.0, 220.0, 1920.0, 1080.0),
+            330
+        );
+        assert_eq!(
+            snap_offset(Edge::Left, 5.0, 540.0, 220.0, 1920.0, 1080.0),
+            0
+        );
+        assert_eq!(
+            snap_offset(Edge::Right, 5.0, 100.0, 220.0, 1920.0, 1080.0),
+            -430
+        );
+        assert_eq!(
+            snap_offset(Edge::Right, 5.0, 720.0, 220.0, 1920.0, 1080.0),
+            0
+        );
+        assert_eq!(
+            snap_offset(Edge::Top, 0.0, 10.0, 420.0, 1920.0, 1080.0),
+            -750
+        );
+    }
+
+    #[test]
+    fn min_card_width_fits_chip_row_with_padding() {
+        let (w, _) = card_size(Mode::Clipboard, false, &counts(0, 0, 0), &[], false);
+        // 3 chip 92 px + tombol Jam 56 px + 3 celah 8 px + padding 20 px kiri-kanan.
+        assert!(w >= 3.0 * 92.0 + 3.0 * 8.0 + 56.0 + 40.0);
+        assert!(w < FORM_W);
     }
 
     #[test]

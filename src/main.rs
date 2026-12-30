@@ -34,6 +34,7 @@ struct App {
     repeat: Repeat,
     day: usize,
     confirm: Option<String>,
+    clock_on: bool,
     todo_rows: Vec<todo::Row>,
     alarm_rows: Vec<todo::AlarmRow>,
 }
@@ -246,6 +247,7 @@ fn main() -> Result<(), slint::PlatformError> {
         repeat: Repeat::None,
         day: Local::now().weekday().num_days_from_monday() as usize,
         confirm: None,
+        clock_on: false,
         todo_rows: Vec::new(),
         alarm_rows: Vec::new(),
     }));
@@ -383,6 +385,19 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     let weak = ui.as_weak();
+    let clock_state = state.clone();
+    ui.on_toggle_clock(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let mut app = clock_state.borrow_mut();
+        app.clock_on = !app.clock_on;
+        ui.set_clock_on(app.clock_on);
+        if !app.clock_on {
+            ui.set_clock_text("".into());
+            ui.set_clock_text_v("".into());
+        }
+    });
+
+    let weak = ui.as_weak();
     let day_state = state.clone();
     ui.on_pick_day(move |idx| {
         let Some(ui) = weak.upgrade() else { return };
@@ -504,6 +519,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_repeat_id(0);
     ui.set_day_idx(Local::now().weekday().num_days_from_monday() as i32);
     ui.set_edge_id(edge_id(initial_edge));
+    ui.set_clock_on(false);
     ui.set_error_good(false);
     sync_all(&ui, &mut state.borrow_mut());
     update_layout(&ui, &state.borrow());
@@ -519,10 +535,22 @@ fn main() -> Result<(), slint::PlatformError> {
         Duration::from_millis(30),
         move || {
             let Some(ui) = weak.upgrade() else { return };
-            platform::tick_region();
+            platform::install_click_through(ui.window());
             let mut app = state.borrow_mut();
+            if app.clock_on && !app.hover.expanded {
+                let now = Local::now();
+                ui.set_clock_text(now.format("%H:%M:%S%.3f").to_string().into());
+                ui.set_clock_text_v(now.format("%H:%M\n%S%.3f").to_string().into());
+            }
             if platform::is_dragging() {
                 return;
+            }
+            if platform::take_close_request()
+                && app.active.is_none()
+                && (app.hover.expanded || ui.get_expanded())
+            {
+                close_island(&ui, &mut app);
+                update_layout(&ui, &app);
             }
             if let Some((edge, offset)) = platform::take_drag_result() {
                 app.settings.edge = edge;
@@ -535,6 +563,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 update_layout(&ui, &app);
             }
             let inside = platform::cursor_in_pill(ui.window(), app.hover.expanded);
+            platform::set_passthrough(ui.window(), !inside);
             if app.hover.update(inside, Instant::now()) {
                 if app.hover.expanded && app.active.is_none() {
                     app.mode = Mode::Todo;

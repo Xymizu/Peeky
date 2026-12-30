@@ -5,7 +5,7 @@ use slint::{PhysicalPosition, Window};
 use crate::layout;
 use crate::store::Edge;
 
-/// Tepi aktif (0 atas, 1 bawah, 2 kiri, 3 kanan) untuk hit-test & region.
+/// Tepi aktif (0 atas, 1 bawah, 2 kiri, 3 kanan) untuk hit-test & deteksi kursor.
 fn edge_from_id(id: i32) -> Edge {
     match id {
         1 => Edge::Bottom,
@@ -26,6 +26,7 @@ fn edge_id(edge: Edge) -> i32 {
 
 /// Jendela selalu logis 460×320; kartu di dalamnya menempel ke tepi aktif.
 pub fn place_window(window: &Window, edge: Edge, offset: i32) {
+    SCALE.store(window.scale_factor().to_bits(), Ordering::Relaxed);
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -89,67 +90,47 @@ pub fn cursor_in_pill(window: &Window, expanded: bool) -> bool {
     }
 }
 
-/// Ukuran kartu melebar aktual (logis); dipakai hit-test, region, dan deteksi kursor.
+/// Ukuran kartu melebar aktual (logis); dipakai hit-test dan deteksi kursor.
 pub fn update_shape(window: &Window, edge: Edge, expanded: bool, w: f32, h: f32) {
     CARD_W.store(w.to_bits(), Ordering::Relaxed);
     CARD_H.store(h.to_bits(), Ordering::Relaxed);
     EDGE_STATE.store(edge_id(edge), Ordering::Relaxed);
     EXPANDED_STATE.store(expanded, Ordering::Relaxed);
-    #[cfg(windows)]
-    {
-        let _ = window;
-        let was_expanded = REGION_KEY
-            .lock()
-            .ok()
-            .and_then(|k| *k)
-            .map(|k| k.1)
-            .unwrap_or(false);
-        // Tunda pengecilan region agar animasi tutup 200 ms tidak terpotong.
-        if !expanded && was_expanded {
-            if let Ok(mut d) = SHRINK_DEADLINE.lock() {
-                if d.is_none() {
-                    *d = Some(std::time::Instant::now() + std::time::Duration::from_millis(230));
-                }
-            }
-            return;
-        }
-        if let Ok(mut d) = SHRINK_DEADLINE.lock() {
-            *d = None;
-        }
-        let hwnd = HWND.load(Ordering::Relaxed) as windows_sys::Win32::Foundation::HWND;
-        if !hwnd.is_null() {
-            apply_region_for(hwnd);
-        }
-    }
-    #[cfg(not(windows))]
-    let _ = window;
-}
-
-/// Dipanggil timer 30 ms: terapkan pengecilan region yang tertunda setelah animasi tutup.
-pub fn tick_region() {
-    #[cfg(windows)]
-    {
-        let due = match SHRINK_DEADLINE.lock() {
-            Ok(mut d) => match *d {
-                Some(t) if std::time::Instant::now() >= t => {
-                    *d = None;
-                    true
-                }
-                _ => false,
-            },
-            Err(_) => false,
-        };
-        if due {
-            let hwnd = HWND.load(Ordering::Relaxed) as windows_sys::Win32::Foundation::HWND;
-            if !hwnd.is_null() {
-                apply_region_for(hwnd);
-            }
-        }
-    }
+    SCALE.store(window.scale_factor().to_bits(), Ordering::Relaxed);
 }
 
 pub fn set_expanded(expanded: bool) {
     EXPANDED_STATE.store(expanded, Ordering::Relaxed);
+}
+
+/// Toggle `WS_EX_TRANSPARENT`: kursor di luar bentuk → klik tembus ke jendela lain.
+/// Tidak memakai window region, jadi tidak ada area yang ter-clip/putih saat mengecil.
+pub fn set_passthrough(window: &Window, passthrough: bool) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_TRANSPARENT,
+        };
+
+        let _ = window;
+        let hwnd = HWND.load(Ordering::Relaxed) as windows_sys::Win32::Foundation::HWND;
+        if hwnd.is_null() {
+            return;
+        }
+        if PASSTHROUGH.load(Ordering::Relaxed) == passthrough {
+            return;
+        }
+        let style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) };
+        let new_style = if passthrough {
+            style | WS_EX_TRANSPARENT as isize
+        } else {
+            style & !(WS_EX_TRANSPARENT as isize)
+        };
+        unsafe { SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new_style) };
+        PASSTHROUGH.store(passthrough, Ordering::Relaxed);
+    }
+    #[cfg(not(windows))]
+    let _ = (window, passthrough);
 }
 
 pub fn is_dragging() -> bool {
@@ -160,8 +141,12 @@ pub fn take_drag_result() -> Option<(Edge, i32)> {
     PENDING_DRAG.lock().ok().and_then(|mut p| p.take())
 }
 
-/// Subclass WndProc: region = bentuk aktual (klik di luar bentuk tembus lintas-proses),
-/// tahan-drag pada pil ringkas untuk memindahkan island ke tepi terdekat.
+/// Minta island menutup karena jendela kehilangan aktivasi/fokus (klik di luar).
+pub fn take_close_request() -> bool {
+    PENDING_CLOSE.swap(false, Ordering::Relaxed)
+}
+
+/// Subclass WndProc: hit-test bentuk aktual, tahan-drag pil ringkas, sinyal klik di luar.
 pub fn install_click_through(window: &Window) {
     #[cfg(windows)]
     {
@@ -188,7 +173,6 @@ pub fn install_click_through(window: &Window) {
             OLD_PROC.store(old, Ordering::Relaxed);
             HWND.store(hwnd as isize, Ordering::Relaxed);
             INSTALLED.store(true, Ordering::Relaxed);
-            apply_region_for(hwnd);
         }
     }
     #[cfg(not(windows))]
@@ -204,42 +188,29 @@ fn card_size() -> (f32, f32) {
 }
 
 #[cfg(windows)]
-fn window_scale(hwnd: windows_sys::Win32::Foundation::HWND) -> f32 {
-    use windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect;
-
-    let mut rc = windows_sys::Win32::Foundation::RECT {
-        left: 0,
-        top: 0,
-        right: 0,
-        bottom: 0,
-    };
-    unsafe { GetClientRect(hwnd, &mut rc) };
-    let w = (rc.right - rc.left) as f32;
-    if w > 0.0 {
-        w / layout::WINDOW_W
+fn stored_scale() -> f32 {
+    let s = f32::from_bits(SCALE.load(Ordering::Relaxed));
+    if s > 0.0 {
+        s
     } else {
         1.0
     }
 }
 
-#[cfg(windows)]
 static HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 static EDGE_STATE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 static EXPANDED_STATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static CARD_W: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(420.0f32.to_bits());
 static CARD_H: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(192.0f32.to_bits());
-#[cfg(windows)]
+static SCALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1.0f32.to_bits());
 static OLD_PROC: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 static INSTALLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static DRAGGING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-#[cfg(windows)]
-static REGION_KEY: std::sync::Mutex<Option<(i32, bool, u32, u32)>> = std::sync::Mutex::new(None);
-static SHRINK_DEADLINE: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+static PASSTHROUGH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static PENDING_CLOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static DRAG: std::sync::Mutex<Option<DragState>> = std::sync::Mutex::new(None);
 static PENDING_DRAG: std::sync::Mutex<Option<(Edge, i32)>> = std::sync::Mutex::new(None);
 
-#[cfg(windows)]
 #[derive(Clone, Copy)]
 struct DragState {
     start_cursor: (i32, i32),
@@ -259,8 +230,8 @@ unsafe extern "system" fn island_wnd_proc(
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CallWindowProcW, DefWindowProcW, GetCursorPos, GetWindowRect, SetWindowPos, HTCLIENT,
-        HTTRANSPARENT, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, WM_CAPTURECHANGED, WM_LBUTTONDOWN,
-        WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCHITTEST, WNDPROC,
+        HTTRANSPARENT, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, WM_ACTIVATE, WM_CAPTURECHANGED,
+        WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCHITTEST, WNDPROC,
     };
 
     if msg == WM_NCHITTEST {
@@ -269,7 +240,7 @@ unsafe extern "system" fn island_wnd_proc(
             y: ((lparam >> 16) & 0xFFFF) as u16 as i16 as i32,
         };
         ScreenToClient(hwnd, &mut pt);
-        let scale = window_scale(hwnd);
+        let scale = stored_scale();
         let (cw, ch) = card_size();
         let (x, y, w, h) = layout::card_rect(
             edge_from_id(EDGE_STATE.load(Ordering::Relaxed)),
@@ -286,6 +257,13 @@ unsafe extern "system" fn island_wnd_proc(
         } else {
             HTTRANSPARENT as isize
         };
+    }
+
+    if msg == WM_ACTIVATE && (wparam & 0xFFFF) == 0 {
+        PENDING_CLOSE.store(true, Ordering::Relaxed);
+    }
+    if msg == WM_KILLFOCUS {
+        PENDING_CLOSE.store(true, Ordering::Relaxed);
     }
 
     if msg == WM_LBUTTONDOWN && !EXPANDED_STATE.load(Ordering::Relaxed) {
@@ -364,7 +342,7 @@ unsafe extern "system" fn island_wnd_proc(
     CallWindowProcW(old_proc, hwnd, msg, wparam, lparam)
 }
 
-/// Lepas drag: tempel ke tepi terdekat, simpan posisi baru, laporkan ke loop utama.
+/// Lepas drag: tempel ke tepi terdekat (auto-center di sepertiga tengah), simpan posisi baru.
 #[cfg(windows)]
 unsafe fn finish_drag(hwnd: windows_sys::Win32::Foundation::HWND, drag: DragState) {
     use windows_sys::Win32::Foundation::POINT;
@@ -377,7 +355,7 @@ unsafe fn finish_drag(hwnd: windows_sys::Win32::Foundation::HWND, drag: DragStat
     GetCursorPos(&mut cursor);
     let win_x = (drag.start_window.0 + cursor.x - drag.start_cursor.0) as f32;
     let win_y = (drag.start_window.1 + cursor.y - drag.start_cursor.1) as f32;
-    let scale = window_scale(hwnd);
+    let scale = stored_scale();
     let (rx, ry, rw, rh) = layout::card_rect(
         edge_from_id(EDGE_STATE.load(Ordering::Relaxed)),
         false,
@@ -389,11 +367,7 @@ unsafe fn finish_drag(hwnd: windows_sys::Win32::Foundation::HWND, drag: DragStat
     let sw = GetSystemMetrics(SM_CXSCREEN) as f32 / scale;
     let sh = GetSystemMetrics(SM_CYSCREEN) as f32 / scale;
     let edge = layout::snap_edge(cx, cy, sw, sh);
-    let along = match edge {
-        Edge::Top | Edge::Bottom => cx - sw / 2.0,
-        Edge::Left | Edge::Right => cy - sh / 2.0,
-    };
-    let offset = layout::clamp_offset(along, edge, layout::COLLAPSED_LONG, sw, sh);
+    let offset = layout::snap_offset(edge, cx, cy, layout::COLLAPSED_LONG, sw, sh);
     let (ox, oy) = layout::window_origin(edge, offset as f32, sw, sh);
     SetWindowPos(
         hwnd,
@@ -407,42 +381,5 @@ unsafe fn finish_drag(hwnd: windows_sys::Win32::Foundation::HWND, drag: DragStat
     EDGE_STATE.store(edge_id(edge), Ordering::Relaxed);
     if let Ok(mut pending) = PENDING_DRAG.lock() {
         *pending = Some((edge, offset));
-    }
-    apply_region_for(hwnd);
-}
-
-/// Batasi area jendela ke bentuk aktual; klik di luar region langsung ke jendela lain.
-#[cfg(windows)]
-fn apply_region_for(hwnd: windows_sys::Win32::Foundation::HWND) {
-    use windows_sys::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject, SetWindowRgn};
-
-    let edge = EDGE_STATE.load(Ordering::Relaxed);
-    let expanded = EXPANDED_STATE.load(Ordering::Relaxed);
-    let cw = CARD_W.load(Ordering::Relaxed);
-    let ch = CARD_H.load(Ordering::Relaxed);
-    let key = (edge, expanded, cw, ch);
-    if let Ok(mut last) = REGION_KEY.lock() {
-        if *last == Some(key) {
-            return;
-        }
-        *last = Some(key);
-    }
-    let scale = window_scale(hwnd);
-    let (x, y, w, h) = layout::card_rect(
-        edge_from_id(edge),
-        expanded,
-        f32::from_bits(cw),
-        f32::from_bits(ch),
-    );
-    let x1 = (x * scale).floor() as i32;
-    let y1 = (y * scale).floor() as i32;
-    let x2 = ((x + w) * scale).ceil() as i32;
-    let y2 = ((y + h) * scale).ceil() as i32;
-    let rgn = unsafe { CreateRectRgn(x1, y1, x2, y2) };
-    if rgn.is_null() {
-        return;
-    }
-    if unsafe { SetWindowRgn(hwnd, rgn, 1) } == 0 {
-        unsafe { DeleteObject(rgn) };
     }
 }
