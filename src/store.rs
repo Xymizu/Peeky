@@ -33,6 +33,8 @@ pub struct Settings {
     pub edge: Edge,
     pub offset: i32,
     pub autostart: bool,
+    pub glow: u8,
+    pub gradient: bool,
 }
 
 impl Default for Settings {
@@ -42,6 +44,8 @@ impl Default for Settings {
             edge: Edge::Top,
             offset: 0,
             autostart: false,
+            glow: 4,
+            gradient: false,
         }
     }
 }
@@ -146,7 +150,7 @@ mod tests {
     impl TempDir {
         fn new(name: &str) -> Self {
             let dir = std::env::temp_dir().join(format!(
-                "island-pc-test-{name}-{}-{}",
+                "peeky-test-{name}-{}-{}",
                 std::process::id(),
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
@@ -193,6 +197,7 @@ mod tests {
                     done: false,
                     repeat: Repeat::Daily,
                     repeat_at: Some(at(2026, 12, 30, 10, 25)),
+                    created_at: None,
                 },
                 Item {
                     id: "id-2".into(),
@@ -202,6 +207,7 @@ mod tests {
                     done: true,
                     repeat: Repeat::None,
                     repeat_at: None,
+                    created_at: None,
                 },
             ],
             settings: Settings {
@@ -209,6 +215,8 @@ mod tests {
                 edge: Edge::Bottom,
                 offset: 12,
                 autostart: true,
+                glow: 8,
+                gradient: true,
             },
         }
     }
@@ -271,6 +279,8 @@ mod tests {
                 edge: Edge::Top,
                 offset: 0,
                 autostart: true,
+                glow: 4,
+                gradient: false,
             }
         );
     }
@@ -369,6 +379,42 @@ mod tests {
         assert_eq!(data.items.len(), 1);
         assert_eq!(data.items[0].repeat, Repeat::None);
         assert_eq!(data.items[0].repeat_at, None);
+    }
+
+    #[test]
+    fn note_roundtrip_and_old_note_without_created_at_loads() {
+        let dir = TempDir::new("note");
+        let path = dir.path().join("data.json");
+        let created = at(2026, 12, 30, 11, 0);
+        let save_data = Data {
+            items: vec![Item {
+                id: "n-1".into(),
+                kind: Kind::Note,
+                text: "catatan".into(),
+                due_at: created,
+                done: false,
+                repeat: Repeat::None,
+                repeat_at: None,
+                created_at: Some(created),
+            }],
+            settings: Settings::default(),
+        };
+        save(&path, &save_data).unwrap();
+        assert_eq!(load(&path).unwrap(), save_data);
+        let raw = fs::read_to_string(&path).unwrap();
+        assert!(raw.contains(r#""kind": "note""#));
+        assert!(raw.contains(r#""created_at""#));
+        assert!(!raw.contains("repeat"));
+
+        fs::write(
+            &path,
+            r#"{"items":[{"id":"n-2","kind":"note","text":"lama","due_at":"2026-12-30T10:25:00+07:00","done":false}]}"#,
+        )
+        .unwrap();
+        let loaded = load(&path).unwrap();
+        assert_eq!(loaded.items.len(), 1);
+        assert_eq!(loaded.items[0].created_at, None);
+        assert_eq!(loaded.items[0].kind, Kind::Note);
     }
 
     #[test]

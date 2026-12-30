@@ -9,7 +9,7 @@ pub struct AlarmRow {
     pub detail: String,
 }
 
-/// Baris daftar alarm aktif: `HH.MM`, `HH.MM · Harian`, `HH.MM · Jum`; urut `due_at` terdekat.
+/// Baris daftar alarm aktif: `HH.MM`, `HH.MM · Everyday`, `HH.MM · Fri`; urut `due_at` terdekat.
 pub fn alarm_rows(items: &[Item]) -> Vec<AlarmRow> {
     let mut open: Vec<&Item> = items
         .iter()
@@ -21,7 +21,7 @@ pub fn alarm_rows(items: &[Item]) -> Vec<AlarmRow> {
             let time = i.due_at.format("%H.%M");
             let detail = match i.repeat {
                 Repeat::None => time.to_string(),
-                Repeat::Daily => format!("{time} · Harian"),
+                Repeat::Daily => format!("{time} · Everyday"),
                 Repeat::Weekly => {
                     let day = i
                         .repeat_at
@@ -29,6 +29,7 @@ pub fn alarm_rows(items: &[Item]) -> Vec<AlarmRow> {
                         .unwrap_or("?");
                     format!("{time} · {day}")
                 }
+                Repeat::Custom => time.to_string(),
             };
             AlarmRow {
                 id: i.id.clone(),
@@ -90,6 +91,7 @@ mod tests {
             done,
             repeat: Repeat::None,
             repeat_at: None,
+            created_at: None,
         }
     }
 
@@ -124,8 +126,8 @@ mod tests {
             got,
             vec![
                 ("rapat".to_string(), "11.05".to_string()),
-                ("obat".to_string(), "07.30 · Harian".to_string()),
-                ("jumat".to_string(), "07.30 · Jum".to_string()),
+                ("obat".to_string(), "07.30 · Everyday".to_string()),
+                ("jumat".to_string(), "07.30 · Fri".to_string()),
             ]
         );
     }

@@ -15,23 +15,147 @@ struct TempRow {
     text: string,
 }
 
+struct NoteRow {
+    id: string,
+    text: string,
+}
+
+// Ikon vector bawaan: 0 to-do, 1 alarm, 2 clipboard, 3 clock, 4 once, 5 everyday,
+// 6 weekly, 7 custom, 8 check, 9 close, 10 trash, 11 gear.
+component KindIcon inherits Rectangle {
+    in property <int> kind: 0;
+    in property <color> tint: #60a5fa;
+    background: transparent;
+
+    if root.kind == 0 : Path {
+        x: 0; y: 0; width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        fill: root.tint;
+        commands: "M19 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.11 0 2-.9 2-2V5c0-1.1-.89-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z";
+    }
+    if root.kind == 1 : Path {
+        x: 0; y: 0; width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        fill: root.tint;
+        commands: "M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5S10.5 3.17 10.5 4v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z";
+    }
+    if root.kind == 2 : Path {
+        x: 0; y: 0; width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        fill: root.tint;
+        commands: "M19 2h-4.18C14.4.84 13.3 0 12 0S9.6.84 9.18 2H5c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm2 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V6h10v2z";
+    }
+    if root.kind == 3 : Path {
+        x: 0; y: 0; width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        fill: root.tint;
+        commands: "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z";
+    }
+    if root.kind == 4 : Path {
+        x: 0; y: 0; width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        fill: root.tint;
+        commands: "M7 2v11h3v9l7-12h-4l4-8z";
+    }
+    if root.kind == 5 : Path {
+        x: 0; y: 0; width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        fill: root.tint;
+        commands: "M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z";
+    }
+    if root.kind == 6 : Path {
+        x: 0; y: 0; width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        fill: root.tint;
+        commands: "M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z";
+    }
+    if root.kind == 7 : Path {
+        x: 0; y: 0; width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        fill: root.tint;
+        commands: "M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11zM7 10h5v5H7z";
+    }
+    if root.kind == 8 : Path {
+        x: 0; y: 0; width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        fill: root.tint;
+        commands: "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z";
+    }
+    if root.kind == 9 : Path {
+        x: 0; y: 0; width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        fill: root.tint;
+        commands: "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z";
+    }
+    if root.kind == 10 : Path {
+        x: 0; y: 0; width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        fill: root.tint;
+        commands: "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z";
+    }
+    if root.kind == 11 : Path {
+        x: 0; y: 0; width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        fill: root.tint;
+        commands: "M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z";
+    }
+}
+
+component IconText inherits HorizontalLayout {
+    in property <string> label;
+    in property <int> icon: 0;
+    in property <color> icon-color: #60a5fa;
+    in property <color> text-color: #f2f4f8;
+    in property <length> icon-size: 14px;
+    in property <length> label-size: 14px;
+    alignment: center;
+    spacing: 6px;
+
+    Rectangle {
+        width: root.icon-size;
+        height: 100%;
+        background: transparent;
+
+        KindIcon {
+            x: 0;
+            y: (parent.height - self.height) / 2;
+            width: root.icon-size;
+            height: root.icon-size;
+            kind: root.icon;
+            tint: root.icon-color;
+        }
+    }
+    Text {
+        text: root.label;
+        color: root.text-color;
+        font-size: root.label-size;
+        vertical-alignment: center;
+    }
+}
+
 component Chip inherits Rectangle {
     in property <string> label;
+    in property <int> icon: 0;
     in property <bool> active: false;
     in property <bool> clickable: false;
     callback clicked();
 
-    width: 92px;
-    height: 32px;
-    border-radius: 16px;
+    width: 88px;
+    height: 34px;
+    border-radius: 17px;
     background: root.active ? #2563eb : #1b1f27;
 
-    Text {
-        text: root.label;
-        color: #f2f4f8;
-        font-size: 13px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    IconText {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        label: root.label;
+        icon: root.icon;
+        icon-color: root.active ? #ffffff : #60a5fa;
+        text-color: #f2f4f8;
+        icon-size: 15px;
+        label-size: 14px;
     }
 
     if root.clickable : TouchArea {
@@ -41,19 +165,25 @@ component Chip inherits Rectangle {
 
 component SmallChip inherits Rectangle {
     in property <string> label;
+    in property <int> icon: 0;
     in property <bool> active: false;
     callback clicked();
 
-    height: 26px;
-    border-radius: 13px;
+    height: 28px;
+    border-radius: 14px;
     background: root.active ? #2563eb : #1b1f27;
 
-    Text {
-        text: root.label;
-        color: #f2f4f8;
-        font-size: 12px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    IconText {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        label: root.label;
+        icon: root.icon;
+        icon-color: root.active ? #ffffff : #60a5fa;
+        text-color: #f2f4f8;
+        icon-size: 14px;
+        label-size: 13px;
     }
 
     TouchArea {
@@ -66,21 +196,50 @@ component DayChip inherits Rectangle {
     in property <bool> active: false;
     callback clicked();
 
-    width: 34px;
-    height: 24px;
-    border-radius: 12px;
+    width: 38px;
+    height: 28px;
+    border-radius: 14px;
     background: root.active ? #2563eb : #1b1f27;
 
     Text {
         text: root.label;
         color: #f2f4f8;
-        font-size: 12px;
+        font-size: 13px;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
 
     TouchArea {
         clicked => { root.clicked(); }
+    }
+}
+
+component PagerButton inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <bool> right: false;
+    callback clicked();
+
+    width: 24px;
+    height: 34px;
+    border-radius: 10px;
+    background: touch.pressed && root.enabled ? #11141a : #1b1f27;
+    opacity: root.enabled ? 1 : 0.35;
+
+    if root.right : Path {
+        x: 4px; y: 9px; width: 16px; height: 16px;
+        viewbox-width: 24; viewbox-height: 24;
+        fill: #f2f4f8;
+        commands: "M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6z";
+    }
+    if !root.right : Path {
+        x: 4px; y: 9px; width: 16px; height: 16px;
+        viewbox-width: 24; viewbox-height: 24;
+        fill: #f2f4f8;
+        commands: "M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z";
+    }
+
+    touch := TouchArea {
+        clicked => { if (root.enabled) { root.clicked(); } }
     }
 }
 
@@ -92,31 +251,31 @@ component Field inherits Rectangle {
     callback cancelled();
     callback focus-changed(bool);
 
-    height: 32px;
-    border-radius: 16px;
+    height: 38px;
+    border-radius: 19px;
     background: #1b1f27;
 
     Text {
-        x: 14px;
+        x: 16px;
         y: 0;
-        width: parent.width - 28px;
+        width: parent.width - 32px;
         height: 100%;
         text: root.placeholder;
         color: #6b7280;
-        font-size: 13px;
+        font-size: 15px;
         vertical-alignment: center;
         visible: root.text == "";
         overflow: elide;
     }
 
     input := TextInput {
-        x: 14px;
+        x: 16px;
         y: 0;
-        width: parent.width - 28px;
+        width: parent.width - 32px;
         height: 100%;
         text <=> root.text;
         color: #f2f4f8;
-        font-size: 13px;
+        font-size: 15px;
         vertical-alignment: center;
 
         changed has-focus => {
@@ -144,11 +303,28 @@ component Field inherits Rectangle {
     }
 }
 
+// Potongan shoulder cekung (12×12) yang menyambung kartu ke tepi layar.
+// shape: 0 = lengkung di kiri-bawah, 1 = kanan-bawah, 2 = kiri-atas, 3 = kanan-atas.
+component NotchFlare inherits Path {
+    in property <int> shape: 0;
+
+    width: 12px;
+    height: 12px;
+    viewbox-width: 12;
+    viewbox-height: 12;
+    commands: root.shape == 0 ? "M 0 0 H 12 V 12 A 12 12 0 0 0 0 0 Z"
+        : root.shape == 1 ? "M 12 0 H 0 V 12 A 12 12 0 0 1 12 0 Z"
+        : root.shape == 2 ? "M 0 12 H 12 V 0 A 12 12 0 0 1 0 12 Z"
+        : "M 12 12 H 0 V 0 A 12 12 0 0 0 12 12 Z";
+}
+
 export component IslandWindow inherits Window {
     in property <int> mode-id: 0;
     in property <int> edge-id: 0;
     in property <int> repeat-id: 0;
     in property <int> day-idx: 0;
+    in property <bool> detail-on;
+    in property <int> detail-kind: 0;
     in property <bool> confirming;
     in property <string> confirm-text;
     in property <length> card-w: 420px;
@@ -157,50 +333,76 @@ export component IslandWindow inherits Window {
     in property <bool> show-error;
     in property <bool> alerting;
     in property <string> alert-text;
+    in property <int> alert-kind: 1;
+    in property <bool> event-on;
+    in property <string> event-text;
+    in property <string> event-time;
+    in property <int> event-kind: 0;
     in property <string> error-text;
     in property <bool> error-good;
     in property <bool> clock-on;
     in property <string> clock-text;
-    in property <string> clock-text-v;
+    in property <bool> can-prev: false;
+    in property <bool> can-next: false;
+    in property <bool> settings-on: false;
+    in property <int> glow: 4;
+    in property <bool> gradient-on: false;
     in property <[TodoRow]> todos;
     in property <[AlarmRow]> alarms;
     in property <[TempRow]> temps;
+    in property <[NoteRow]> notes;
+    in-out property <string> note-text;
     in-out property <string> query;
     in-out property <string> todo-name;
     in-out property <string> todo-deadline;
     in-out property <string> alarm-name;
     in-out property <string> alarm-time;
+    in-out property <string> alarm-date;
     callback tick();
     callback input-focus(bool);
     callback submit-temp() -> bool;
+    callback submit-note() -> bool;
     callback submit-todo() -> bool;
     callback submit-alarm() -> bool;
     callback dismiss();
     callback typed();
     callback alert-done();
     callback alert-snooze();
-    callback todo-done(string);
+    callback item-clicked(string);
     callback copy-temp(int);
     callback select-mode(int);
     callback set-repeat(int);
     callback pick-day(int);
-    callback alarm-clicked(string);
+    callback detail-edited();
+    callback detail-done();
+    callback detail-delete();
+    callback detail-cancel();
     callback confirm-delete(bool);
     callback toggle-clock();
+    callback page-step(int);
+    callback toggle-settings();
+    callback set-glow(int);
+    callback set-gradient(bool);
 
     width: 460px;
-    height: 320px;
+    height: 460px;
     background: transparent;
     no-frame: true;
     always-on-top: true;
-    title: "Island PC";
+    title: "Peeky";
 
-    property <bool> weekly: root.repeat-id == 2;
-    property <int> rows: root.mode-id == 0 ? root.todos.length : root.mode-id == 1 ? root.alarms.length : root.temps.length;
-    property <length> list-h: root.rows == 0 ? 30px : min(root.rows, 3) * 30px;
-    property <length> list-y: root.mode-id == 0 ? 152px : root.mode-id == 1 ? (root.weekly ? 210px : 180px) : 116px;
-    property <length> error-y: root.mode-id == 0 ? 132px : root.mode-id == 1 ? (root.weekly ? 190px : 160px) : 94px;
+    property <bool> alarm-extra: root.repeat-id != 1;
+    property <bool> alarm-days: root.repeat-id == 0 || root.repeat-id == 2;
+    property <int> rows: root.mode-id == 0 ? root.todos.length : root.mode-id == 1 ? root.alarms.length : root.mode-id == 2 ? root.temps.length : root.notes.length;
+    property <length> list-h: root.rows == 0 ? 36px : min(root.rows, 5) * 36px;
+    property <length> list-y: root.mode-id == 0 ? 166px : root.mode-id == 1 ? (root.alarm-extra ? 242px : 200px) : 122px;
+    property <length> error-y: root.mode-id == 0 ? 144px : root.mode-id == 1 ? (root.alarm-extra ? 220px : 178px) : 100px;
     property <bool> form-visible: root.expanded && !root.alerting;
+    property <bool> form-body: root.form-visible && !root.detail-on && !root.confirming && !root.settings-on;
+    property <length> notch-radius: root.expanded ? 26px : 16px;
+    property <brush> card-fill: root.gradient-on
+        ? @linear-gradient(135deg, #1d4ed8 0%, #0e1014 55%, #0e1014 100%)
+        : #0e1014;
 
     Timer {
         interval: 1s;
@@ -211,13 +413,37 @@ export component IslandWindow inherits Window {
     Rectangle {
         x: root.edge-id == 2 ? 0px : root.edge-id == 3 ? parent.width - self.width : (parent.width - self.width) / 2;
         y: root.edge-id == 0 ? 0px : root.edge-id == 1 ? parent.height - self.height : (parent.height - self.height) / 2;
-        width: root.expanded ? root.card-w : (root.edge-id <= 1 ? 220px : 44px);
-        height: root.expanded ? root.card-h : (root.edge-id <= 1 ? 44px : 220px);
-        border-top-left-radius: (root.edge-id == 0 || root.edge-id == 2) ? 0px : (root.expanded ? 26px : 22px);
-        border-top-right-radius: (root.edge-id == 0 || root.edge-id == 3) ? 0px : (root.expanded ? 26px : 22px);
-        border-bottom-left-radius: (root.edge-id == 1 || root.edge-id == 2) ? 0px : (root.expanded ? 26px : 22px);
-        border-bottom-right-radius: (root.edge-id == 1 || root.edge-id == 3) ? 0px : (root.expanded ? 26px : 22px);
-        background: #0e1014;
+        width: root.expanded ? root.card-w : ((root.clock-on || root.event-on) ? 220px : 120px);
+        height: root.expanded ? root.card-h : 32px;
+        border-top-left-radius: (root.edge-id == 0 || root.edge-id == 2) ? 0px : root.notch-radius;
+        border-top-right-radius: (root.edge-id == 0 || root.edge-id == 3) ? 0px : root.notch-radius;
+        border-bottom-left-radius: (root.edge-id == 1 || root.edge-id == 2) ? 0px : root.notch-radius;
+        border-bottom-right-radius: (root.edge-id == 1 || root.edge-id == 3) ? 0px : root.notch-radius;
+        background: root.card-fill;
+        drop-shadow-blur: root.glow * 1px;
+        drop-shadow-color: #60a5fa55;
+
+        // Shoulder cekung di kedua ujung pertemuan kartu dengan tepi layar.
+        if root.edge-id == 0 : Rectangle {
+            x: 0; y: 0; width: 100%; height: 100%; background: transparent;
+            NotchFlare { x: -12px; y: 0; shape: 0; fill: root.card-fill; }
+            NotchFlare { x: parent.width; y: 0; shape: 1; fill: root.card-fill; }
+        }
+        if root.edge-id == 1 : Rectangle {
+            x: 0; y: 0; width: 100%; height: 100%; background: transparent;
+            NotchFlare { x: -12px; y: parent.height - 12px; shape: 2; fill: root.card-fill; }
+            NotchFlare { x: parent.width; y: parent.height - 12px; shape: 3; fill: root.card-fill; }
+        }
+        if root.edge-id == 2 : Rectangle {
+            x: 0; y: 0; width: 100%; height: 100%; background: transparent;
+            NotchFlare { x: 0; y: -12px; shape: 3; fill: root.card-fill; }
+            NotchFlare { x: 0; y: parent.height; shape: 1; fill: root.card-fill; }
+        }
+        if root.edge-id == 3 : Rectangle {
+            x: 0; y: 0; width: 100%; height: 100%; background: transparent;
+            NotchFlare { x: parent.width - 12px; y: -12px; shape: 2; fill: root.card-fill; }
+            NotchFlare { x: parent.width - 12px; y: parent.height; shape: 0; fill: root.card-fill; }
+        }
 
         animate width, height, border-top-left-radius, border-top-right-radius, border-bottom-left-radius, border-bottom-right-radius {
             duration: 200ms;
@@ -228,47 +454,213 @@ export component IslandWindow inherits Window {
             x: 20px;
             y: 14px;
             width: parent.width - 40px;
-            height: 32px;
+            height: 34px;
             alignment: start;
-            spacing: 8px;
-            opacity: root.form-visible ? 1 : 0;
+            spacing: 4px;
+            opacity: root.form-body ? 1 : 0;
 
             Chip {
+                width: 66px;
                 label: "Alarm";
+                icon: 1;
                 active: root.mode-id == 1;
                 clickable: true;
                 clicked => { root.select-mode(1); }
             }
             Chip {
+                width: 62px;
                 label: "To-do";
+                icon: 0;
                 active: root.mode-id == 0;
                 clickable: true;
                 clicked => { root.select-mode(0); }
             }
             Chip {
+                width: 88px;
                 label: "Clipboard";
+                icon: 2;
                 active: root.mode-id == 2;
                 clickable: true;
                 clicked => { root.select-mode(2); }
             }
             Chip {
-                width: 56px;
-                label: "Jam";
+                width: 60px;
+                label: "Notes";
+                icon: 0;
+                active: root.mode-id == 3;
+                clickable: true;
+                clicked => { root.select-mode(3); }
+            }
+            Chip {
+                width: 58px;
+                label: "Clock";
+                icon: 3;
                 active: root.clock-on;
                 clickable: true;
                 clicked => { root.toggle-clock(); }
             }
+            Rectangle {
+                width: 24px;
+                height: 34px;
+                border-radius: 10px;
+                background: gear-touch.pressed ? #11141a : #1b1f27;
+
+                KindIcon {
+                    x: 4px;
+                    y: 9px;
+                    width: 16px;
+                    height: 16px;
+                    kind: 11;
+                    tint: #9ca3af;
+                }
+
+                gear-touch := TouchArea {
+                    clicked => { root.toggle-settings(); }
+                }
+            }
+        }
+
+        // Panel kustomisasi: ketebalan glow dan gradient notch.
+        if root.settings-on && root.form-visible : Rectangle {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+            background: transparent;
+
+            settings-block := TouchArea {}
+
+            Text {
+                x: 20px;
+                y: 14px;
+                width: parent.width - 40px;
+                height: 18px;
+                text: "Customize";
+                color: #f2f4f8;
+                font-size: 15px;
+                vertical-alignment: center;
+            }
+
+            Text {
+                x: 20px;
+                y: 44px;
+                width: 64px;
+                height: 28px;
+                text: "Glow";
+                color: #9ca3af;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+
+            HorizontalLayout {
+                x: 84px;
+                y: 44px;
+                width: parent.width - 104px;
+                height: 28px;
+                spacing: 6px;
+
+                SmallChip { width: 56px; label: "Off"; active: root.glow == 0; clicked => { root.set-glow(0); } }
+                SmallChip { width: 56px; label: "3 px"; active: root.glow == 3; clicked => { root.set-glow(3); } }
+                SmallChip { width: 56px; label: "6 px"; active: root.glow == 6; clicked => { root.set-glow(6); } }
+                SmallChip { width: 56px; label: "9 px"; active: root.glow == 9; clicked => { root.set-glow(9); } }
+            }
+
+            Text {
+                x: 20px;
+                y: 78px;
+                width: 64px;
+                height: 28px;
+                text: "Notch";
+                color: #9ca3af;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+
+            HorizontalLayout {
+                x: 84px;
+                y: 78px;
+                width: parent.width - 104px;
+                height: 28px;
+                spacing: 6px;
+
+                SmallChip { width: 90px; label: "Solid"; active: !root.gradient-on; clicked => { root.set-gradient(false); } }
+                SmallChip { width: 90px; label: "Gradient"; active: root.gradient-on; clicked => { root.set-gradient(true); } }
+            }
+
+            Rectangle {
+                x: 20px;
+                y: 118px;
+                width: 84px;
+                height: 34px;
+                border-radius: 17px;
+                background: settings-done-touch.pressed ? #1d4ed8 : #2563eb;
+
+                IconText {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    label: "Done";
+                    icon: 8;
+                    icon-color: #ffffff;
+                    icon-size: 13px;
+                    label-size: 14px;
+                }
+
+                settings-done-touch := TouchArea {
+                    clicked => { root.toggle-settings(); }
+                }
+            }
+        }
+
+        // Pengingat dekat waktu di pil ringkas (menggantikan jam selama tampil).
+        if !root.expanded && root.event-on : Rectangle {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+
+            KindIcon {
+                x: 16px;
+                y: 7px;
+                width: 18px;
+                height: 18px;
+                kind: root.event-kind;
+            }
+
+            Text {
+                x: 42px;
+                y: 0;
+                width: parent.width - 112px;
+                height: 100%;
+                text: root.event-text;
+                color: #60a5fa;
+                font-size: 14px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            Text {
+                x: parent.width - 62px;
+                y: 0;
+                width: 46px;
+                height: 100%;
+                text: root.event-time;
+                color: #f2f4f8;
+                font-size: 14px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
         }
 
         // Jam berjalan di pil ringkas (aktif lewat tombol Jam di kartu).
-        if !root.expanded && root.clock-on : Rectangle {
+        if !root.expanded && root.clock-on && !root.event-on : Rectangle {
             x: 0;
             y: 0;
             width: 100%;
             height: 100%;
 
             Text {
-                visible: root.edge-id <= 1;
                 text: root.clock-text;
                 color: #f2f4f8;
                 font-family: "Consolas";
@@ -276,20 +668,10 @@ export component IslandWindow inherits Window {
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
-
-            Text {
-                visible: root.edge-id > 1;
-                text: root.clock-text-v;
-                color: #f2f4f8;
-                font-family: "Consolas";
-                font-size: 12px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
         }
 
         // To-do
-        if root.form-visible && root.mode-id == 0 : Rectangle {
+        if root.form-body && root.mode-id == 0 : Rectangle {
             x: 0;
             y: 0;
             width: 100%;
@@ -300,7 +682,7 @@ export component IslandWindow inherits Window {
                 y: 56px;
                 width: parent.width - 40px;
                 text <=> root.todo-name;
-                placeholder: "Nama tugas...";
+                placeholder: "Task name...";
                 accepted() => root.submit-todo();
                 edited() => { if (root.show-error) { root.typed(); } }
                 cancelled() => { root.dismiss(); }
@@ -309,10 +691,10 @@ export component IslandWindow inherits Window {
 
             Field {
                 x: 20px;
-                y: 94px;
-                width: parent.width - 116px;
+                y: 100px;
+                width: parent.width - 120px;
                 text <=> root.todo-deadline;
-                placeholder: "Deadline (DD/MM HH:MM)";
+                placeholder: "Deadline (30 12 17.00)";
                 accepted() => root.submit-todo();
                 edited() => { if (root.show-error) { root.typed(); } }
                 cancelled() => { root.dismiss(); }
@@ -320,19 +702,23 @@ export component IslandWindow inherits Window {
             }
 
             Rectangle {
-                x: parent.width - 88px;
-                y: 94px;
-                width: 68px;
-                height: 32px;
-                border-radius: 16px;
+                x: parent.width - 92px;
+                y: 100px;
+                width: 72px;
+                height: 38px;
+                border-radius: 19px;
                 background: save-touch.pressed ? #1d4ed8 : #2563eb;
 
-                Text {
-                    text: "Simpan";
-                    color: #ffffff;
-                    font-size: 12px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                IconText {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    label: "Save";
+                    icon: 8;
+                    icon-color: #ffffff;
+                    icon-size: 13px;
+                    label-size: 14px;
                 }
 
                 save-touch := TouchArea {
@@ -342,7 +728,7 @@ export component IslandWindow inherits Window {
         }
 
         // Alarm
-        if root.form-visible && root.mode-id == 1 : Rectangle {
+        if root.form-body && root.mode-id == 1 : Rectangle {
             x: 0;
             y: 0;
             width: 100%;
@@ -353,7 +739,7 @@ export component IslandWindow inherits Window {
                 y: 56px;
                 width: parent.width - 40px;
                 text <=> root.alarm-name;
-                placeholder: "Nama alarm...";
+                placeholder: "Alarm name...";
                 accepted() => root.submit-alarm();
                 edited() => { if (root.show-error) { root.typed(); } }
                 cancelled() => { root.dismiss(); }
@@ -362,10 +748,10 @@ export component IslandWindow inherits Window {
 
             Field {
                 x: 20px;
-                y: 94px;
-                width: parent.width - 116px;
+                y: 100px;
+                width: parent.width - 120px;
                 text <=> root.alarm-time;
-                placeholder: "Jam (HH:MM atau 25m)";
+                placeholder: "Time (17.00 or 25m)";
                 accepted() => root.submit-alarm();
                 edited() => { if (root.show-error) { root.typed(); } }
                 cancelled() => { root.dismiss(); }
@@ -373,19 +759,23 @@ export component IslandWindow inherits Window {
             }
 
             Rectangle {
-                x: parent.width - 88px;
-                y: 94px;
-                width: 68px;
-                height: 32px;
-                border-radius: 16px;
+                x: parent.width - 92px;
+                y: 100px;
+                width: 72px;
+                height: 38px;
+                border-radius: 19px;
                 background: set-touch.pressed ? #1d4ed8 : #2563eb;
 
-                Text {
-                    text: "Atur";
-                    color: #ffffff;
-                    font-size: 12px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                IconText {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    label: "Set";
+                    icon: 8;
+                    icon-color: #ffffff;
+                    icon-size: 13px;
+                    label-size: 14px;
                 }
 
                 set-touch := TouchArea {
@@ -395,50 +785,73 @@ export component IslandWindow inherits Window {
 
             HorizontalLayout {
                 x: 20px;
-                y: 132px;
-                width: 216px;
-                height: 26px;
+                y: 146px;
+                width: parent.width - 40px;
+                height: 28px;
                 spacing: 6px;
 
                 SmallChip {
-                    width: 66px;
-                    label: "Sekali";
+                    width: 68px;
+                    label: "Once";
+                    icon: 4;
                     active: root.repeat-id == 0;
                     clicked => { root.set-repeat(0); }
                 }
                 SmallChip {
-                    width: 66px;
-                    label: "Harian";
+                    width: 92px;
+                    label: "Everyday";
+                    icon: 5;
                     active: root.repeat-id == 1;
                     clicked => { root.set-repeat(1); }
                 }
                 SmallChip {
-                    width: 72px;
-                    label: "Mingguan";
+                    width: 78px;
+                    label: "Weekly";
+                    icon: 6;
                     active: root.repeat-id == 2;
                     clicked => { root.set-repeat(2); }
                 }
+                SmallChip {
+                    width: 80px;
+                    label: "Custom";
+                    icon: 7;
+                    active: root.repeat-id == 3;
+                    clicked => { root.set-repeat(3); }
+                }
             }
 
-            if root.weekly : HorizontalLayout {
+            if root.alarm-days : HorizontalLayout {
                 x: 20px;
-                y: 162px;
-                width: 262px;
-                height: 24px;
+                y: 180px;
+                width: 290px;
+                height: 28px;
                 spacing: 4px;
 
-                DayChip { label: "Sen"; active: root.day-idx == 0; clicked => { root.pick-day(0); } }
-                DayChip { label: "Sel"; active: root.day-idx == 1; clicked => { root.pick-day(1); } }
-                DayChip { label: "Rab"; active: root.day-idx == 2; clicked => { root.pick-day(2); } }
-                DayChip { label: "Kam"; active: root.day-idx == 3; clicked => { root.pick-day(3); } }
-                DayChip { label: "Jum"; active: root.day-idx == 4; clicked => { root.pick-day(4); } }
-                DayChip { label: "Sab"; active: root.day-idx == 5; clicked => { root.pick-day(5); } }
-                DayChip { label: "Min"; active: root.day-idx == 6; clicked => { root.pick-day(6); } }
+                DayChip { label: "Mon"; active: root.day-idx == 0; clicked => { root.pick-day(0); } }
+                DayChip { label: "Tue"; active: root.day-idx == 1; clicked => { root.pick-day(1); } }
+                DayChip { label: "Wed"; active: root.day-idx == 2; clicked => { root.pick-day(2); } }
+                DayChip { label: "Thu"; active: root.day-idx == 3; clicked => { root.pick-day(3); } }
+                DayChip { label: "Fri"; active: root.day-idx == 4; clicked => { root.pick-day(4); } }
+                DayChip { label: "Sat"; active: root.day-idx == 5; clicked => { root.pick-day(5); } }
+                DayChip { label: "Sun"; active: root.day-idx == 6; clicked => { root.pick-day(6); } }
+            }
+
+            if root.repeat-id == 3 : Field {
+                x: 20px;
+                y: 176px;
+                width: 180px;
+                height: 34px;
+                text <=> root.alarm-date;
+                placeholder: "Date (30 12)";
+                accepted() => root.submit-alarm();
+                edited() => { if (root.show-error) { root.typed(); } }
+                cancelled() => { root.dismiss(); }
+                focus-changed(f) => { root.input-focus(f); }
             }
         }
 
         // Clipboard
-        if root.form-visible && root.mode-id == 2 : Rectangle {
+        if root.form-body && root.mode-id == 2 : Rectangle {
             x: 0;
             y: 0;
             width: 100%;
@@ -449,7 +862,7 @@ export component IslandWindow inherits Window {
                 y: 56px;
                 width: parent.width - 40px;
                 text <=> root.query;
-                placeholder: "Teks sementara...";
+                placeholder: "Temporary text...";
                 accepted() => root.submit-temp();
                 edited() => { if (root.show-error) { root.typed(); } }
                 cancelled() => { root.dismiss(); }
@@ -457,17 +870,62 @@ export component IslandWindow inherits Window {
             }
         }
 
+        // Notes
+        if root.form-body && root.mode-id == 3 : Rectangle {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+
+            Field {
+                x: 20px;
+                y: 56px;
+                width: parent.width - 120px;
+                text <=> root.query;
+                placeholder: "Write a note...";
+                accepted() => root.submit-note();
+                edited() => { if (root.show-error) { root.typed(); } }
+                cancelled() => { root.dismiss(); }
+                focus-changed(f) => { root.input-focus(f); }
+            }
+
+            Rectangle {
+                x: parent.width - 92px;
+                y: 56px;
+                width: 72px;
+                height: 38px;
+                border-radius: 19px;
+                background: note-save-touch.pressed ? #1d4ed8 : #2563eb;
+
+                IconText {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    label: "Save";
+                    icon: 8;
+                    icon-color: #ffffff;
+                    icon-size: 13px;
+                    label-size: 14px;
+                }
+
+                note-save-touch := TouchArea {
+                    clicked => { root.submit-note(); }
+                }
+            }
+        }
+
         Text {
             x: 20px;
             y: root.error-y;
             width: parent.width - 40px;
-            height: 16px;
+            height: 18px;
             text: root.error-text;
             color: root.error-good ? #34d399 : #f87171;
-            font-size: 11px;
+            font-size: 12px;
             horizontal-alignment: left;
             vertical-alignment: center;
-            opacity: root.show-error && root.form-visible ? 1 : 0;
+            opacity: root.show-error && root.form-body ? 1 : 0;
 
             animate opacity {
                 duration: 120ms;
@@ -475,7 +933,7 @@ export component IslandWindow inherits Window {
         }
 
         // Daftar To-do
-        if root.form-visible && root.mode-id == 0 : Rectangle {
+        if root.form-body && root.mode-id == 0 : Rectangle {
             x: 20px;
             y: root.list-y;
             width: parent.width - 40px;
@@ -485,59 +943,75 @@ export component IslandWindow inherits Window {
                 visible: root.todos.length == 0;
                 width: 100%;
                 height: 100%;
-                text: "Belum ada apa-apa";
+                text: "Nothing here yet";
                 color: #6b7280;
-                font-size: 13px;
+                font-size: 15px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
 
-            Flickable {
-                width: 100%;
-                height: 100%;
-                content-width: self.width;
-                content-height: root.todos.length * 30px;
+            PagerButton {
+                x: 0;
+                y: (parent.height - 34px) / 2;
+                enabled: root.can-prev;
+                clicked => { root.page-step(-1); }
+            }
+            PagerButton {
+                x: parent.width - 24px;
+                y: (parent.height - 34px) / 2;
+                right: true;
+                enabled: root.can-next;
+                clicked => { root.page-step(1); }
+            }
 
-                for row[i] in root.todos : Rectangle {
-                    y: i * 30px;
-                    width: 100%;
-                    height: 28px;
-                    border-radius: 10px;
-                    background: row-touch.pressed ? #11141a : #1b1f27;
+            for row[i] in root.todos : Rectangle {
+                x: 32px;
+                y: i * 36px;
+                width: parent.width - 64px;
+                height: 34px;
+                border-radius: 12px;
+                background: row-touch.pressed ? #11141a : #1b1f27;
 
-                    Text {
-                        x: 10px;
-                        y: 0;
-                        width: parent.width - 96px;
-                        height: 100%;
-                        text: row.text;
-                        color: #f2f4f8;
-                        font-size: 13px;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
+                KindIcon {
+                    x: 12px;
+                    y: 9px;
+                    width: 16px;
+                    height: 16px;
+                    kind: 0;
+                }
 
-                    Text {
-                        x: parent.width - 86px;
-                        y: 0;
-                        width: 76px;
-                        height: 100%;
-                        text: row.due;
-                        color: row.overdue ? #f87171 : #9ca3af;
-                        font-size: 12px;
-                        horizontal-alignment: right;
-                        vertical-alignment: center;
-                    }
+                Text {
+                    x: 36px;
+                    y: 0;
+                    width: parent.width - 126px;
+                    height: 100%;
+                    text: row.text;
+                    color: #f2f4f8;
+                    font-size: 15px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
 
-                    row-touch := TouchArea {
-                        clicked => { root.todo-done(row.id); }
-                    }
+                Text {
+                    x: parent.width - 90px;
+                    y: 0;
+                    width: 78px;
+                    height: 100%;
+                    text: row.due;
+                    color: row.overdue ? #f87171 : #9ca3af;
+                    font-size: 13px;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+
+                row-touch := TouchArea {
+                    clicked => { root.item-clicked(row.id); }
                 }
             }
         }
 
         // Daftar Alarm
-        if root.form-visible && root.mode-id == 1 : Rectangle {
+        if root.form-body && root.mode-id == 1 : Rectangle {
             x: 20px;
             y: root.list-y;
             width: parent.width - 40px;
@@ -547,59 +1021,75 @@ export component IslandWindow inherits Window {
                 visible: root.alarms.length == 0;
                 width: 100%;
                 height: 100%;
-                text: "Belum ada alarm";
+                text: "No alarms yet";
                 color: #6b7280;
-                font-size: 13px;
+                font-size: 15px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
 
-            Flickable {
-                width: 100%;
-                height: 100%;
-                content-width: self.width;
-                content-height: root.alarms.length * 30px;
+            PagerButton {
+                x: 0;
+                y: (parent.height - 34px) / 2;
+                enabled: root.can-prev;
+                clicked => { root.page-step(-1); }
+            }
+            PagerButton {
+                x: parent.width - 24px;
+                y: (parent.height - 34px) / 2;
+                right: true;
+                enabled: root.can-next;
+                clicked => { root.page-step(1); }
+            }
 
-                for row[i] in root.alarms : Rectangle {
-                    y: i * 30px;
-                    width: 100%;
-                    height: 28px;
-                    border-radius: 10px;
-                    background: alarm-touch.pressed ? #11141a : #1b1f27;
+            for row[i] in root.alarms : Rectangle {
+                x: 32px;
+                y: i * 36px;
+                width: parent.width - 64px;
+                height: 34px;
+                border-radius: 12px;
+                background: alarm-touch.pressed ? #11141a : #1b1f27;
 
-                    Text {
-                        x: 10px;
-                        y: 0;
-                        width: parent.width - 126px;
-                        height: 100%;
-                        text: row.text;
-                        color: #f2f4f8;
-                        font-size: 13px;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
+                KindIcon {
+                    x: 12px;
+                    y: 9px;
+                    width: 16px;
+                    height: 16px;
+                    kind: 1;
+                }
 
-                    Text {
-                        x: parent.width - 116px;
-                        y: 0;
-                        width: 106px;
-                        height: 100%;
-                        text: row.detail;
-                        color: #9ca3af;
-                        font-size: 12px;
-                        horizontal-alignment: right;
-                        vertical-alignment: center;
-                    }
+                Text {
+                    x: 36px;
+                    y: 0;
+                    width: parent.width - 168px;
+                    height: 100%;
+                    text: row.text;
+                    color: #f2f4f8;
+                    font-size: 15px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
 
-                    alarm-touch := TouchArea {
-                        clicked => { root.alarm-clicked(row.id); }
-                    }
+                Text {
+                    x: parent.width - 132px;
+                    y: 0;
+                    width: 120px;
+                    height: 100%;
+                    text: row.detail;
+                    color: #9ca3af;
+                    font-size: 13px;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+
+                alarm-touch := TouchArea {
+                    clicked => { root.item-clicked(row.id); }
                 }
             }
         }
 
         // Daftar Clipboard
-        if root.form-visible && root.mode-id == 2 : Rectangle {
+        if root.form-body && root.mode-id == 2 : Rectangle {
             x: 20px;
             y: root.list-y;
             width: parent.width - 40px;
@@ -609,63 +1099,307 @@ export component IslandWindow inherits Window {
                 visible: root.temps.length == 0;
                 width: 100%;
                 height: 100%;
-                text: "Belum ada teks sementara";
+                text: "No temporary text yet";
                 color: #6b7280;
-                font-size: 13px;
+                font-size: 15px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
 
-            Flickable {
-                width: 100%;
-                height: 100%;
-                content-width: self.width;
-                content-height: root.temps.length * 30px;
+            PagerButton {
+                x: 0;
+                y: (parent.height - 34px) / 2;
+                enabled: root.can-prev;
+                clicked => { root.page-step(-1); }
+            }
+            PagerButton {
+                x: parent.width - 24px;
+                y: (parent.height - 34px) / 2;
+                right: true;
+                enabled: root.can-next;
+                clicked => { root.page-step(1); }
+            }
 
-                for row[i] in root.temps : Rectangle {
-                    y: i * 30px;
-                    width: 100%;
-                    height: 28px;
-                    border-radius: 10px;
-                    background: temp-touch.pressed ? #11141a : #1b1f27;
+            for row[i] in root.temps : Rectangle {
+                x: 32px;
+                y: i * 36px;
+                width: parent.width - 64px;
+                height: 34px;
+                border-radius: 12px;
+                background: temp-touch.pressed ? #11141a : #1b1f27;
 
-                    Text {
-                        x: 10px;
-                        y: 0;
-                        width: parent.width - 20px;
-                        height: 100%;
-                        text: row.text;
-                        color: #f2f4f8;
-                        font-size: 13px;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
+                KindIcon {
+                    x: 12px;
+                    y: 9px;
+                    width: 16px;
+                    height: 16px;
+                    kind: 2;
+                }
 
-                    temp-touch := TouchArea {
-                        clicked => { root.copy-temp(i); }
-                    }
+                Text {
+                    x: 36px;
+                    y: 0;
+                    width: parent.width - 48px;
+                    height: 100%;
+                    text: row.text;
+                    color: #f2f4f8;
+                    font-size: 15px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                temp-touch := TouchArea {
+                    clicked => { root.copy-temp(i); }
                 }
             }
         }
 
-        // Konfirmasi hapus alarm
+        // Daftar Notes
+        if root.form-body && root.mode-id == 3 : Rectangle {
+            x: 20px;
+            y: root.list-y;
+            width: parent.width - 40px;
+            height: root.list-h;
+
+            Text {
+                visible: root.notes.length == 0;
+                width: 100%;
+                height: 100%;
+                text: "No notes yet";
+                color: #6b7280;
+                font-size: 15px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            PagerButton {
+                x: 0;
+                y: (parent.height - 34px) / 2;
+                enabled: root.can-prev;
+                clicked => { root.page-step(-1); }
+            }
+            PagerButton {
+                x: parent.width - 24px;
+                y: (parent.height - 34px) / 2;
+                right: true;
+                enabled: root.can-next;
+                clicked => { root.page-step(1); }
+            }
+
+            for row[i] in root.notes : Rectangle {
+                x: 32px;
+                y: i * 36px;
+                width: parent.width - 64px;
+                height: 34px;
+                border-radius: 12px;
+                background: note-touch.pressed ? #11141a : #1b1f27;
+
+                KindIcon {
+                    x: 12px;
+                    y: 9px;
+                    width: 16px;
+                    height: 16px;
+                    kind: 0;
+                }
+
+                Text {
+                    x: 36px;
+                    y: 0;
+                    width: parent.width - 48px;
+                    height: 100%;
+                    text: row.text;
+                    color: #f2f4f8;
+                    font-size: 15px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                note-touch := TouchArea {
+                    clicked => { root.item-clicked(row.id); }
+                }
+            }
+        }
+
+        // Detail To-do / Alarm: judul & tanggal langsung bisa diedit.
+        // Latar transparan: kartu sendiri sudah #0e1014 dengan sudut bawah membulat.
+        if root.detail-on && root.form-visible && !root.confirming : Rectangle {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+            background: transparent;
+
+            detail-block := TouchArea {}
+
+            if root.detail-kind == 0 : Field {
+                x: 20px;
+                y: 56px;
+                width: parent.width - 40px;
+                text <=> root.todo-name;
+                placeholder: "Task name...";
+                accepted() => { root.detail-edited(); true }
+                edited() => { root.detail-edited(); }
+                cancelled() => { root.detail-cancel(); }
+                focus-changed(f) => { root.input-focus(f); }
+            }
+
+            if root.detail-kind == 0 : Field {
+                x: 20px;
+                y: 100px;
+                width: parent.width - 40px;
+                text <=> root.todo-deadline;
+                placeholder: "Deadline (30 12 17.00)";
+                accepted() => { root.detail-edited(); true }
+                edited() => { root.detail-edited(); }
+                cancelled() => { root.detail-cancel(); }
+                focus-changed(f) => { root.input-focus(f); }
+            }
+
+            if root.detail-kind == 1 : Field {
+                x: 20px;
+                y: 56px;
+                width: parent.width - 40px;
+                text <=> root.alarm-name;
+                placeholder: "Alarm name...";
+                accepted() => { root.detail-edited(); true }
+                edited() => { root.detail-edited(); }
+                cancelled() => { root.detail-cancel(); }
+                focus-changed(f) => { root.input-focus(f); }
+            }
+
+            if root.detail-kind == 1 : Field {
+                x: 20px;
+                y: 100px;
+                width: parent.width - 40px;
+                text <=> root.alarm-time;
+                placeholder: (root.repeat-id == 1 || root.repeat-id == 2) ? "Time (17.00)" : "Date & time (30 12 17.00)";
+                accepted() => { root.detail-edited(); true }
+                edited() => { root.detail-edited(); }
+                cancelled() => { root.detail-cancel(); }
+                focus-changed(f) => { root.input-focus(f); }
+            }
+
+            if root.detail-kind == 2 : Text {
+                x: 20px;
+                y: 18px;
+                width: parent.width - 40px;
+                height: 136px;
+                text: root.note-text;
+                color: #f2f4f8;
+                font-size: 15px;
+                horizontal-alignment: left;
+                vertical-alignment: top;
+                wrap: word-wrap;
+                overflow: elide;
+            }
+
+            Text {
+                x: 20px;
+                y: 144px;
+                width: parent.width - 40px;
+                height: 18px;
+                text: root.error-text;
+                color: root.error-good ? #34d399 : #f87171;
+                font-size: 12px;
+                horizontal-alignment: left;
+                vertical-alignment: center;
+                opacity: root.show-error ? 1 : 0;
+            }
+
+            if root.detail-kind != 2 : Rectangle {
+                x: 20px;
+                y: 166px;
+                width: (parent.width - 56px) / 3;
+                height: 38px;
+                border-radius: 19px;
+                background: detail-done-touch.pressed ? #1d4ed8 : #2563eb;
+
+                IconText {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    label: "Done";
+                    icon: 8;
+                    icon-color: #ffffff;
+                    icon-size: 14px;
+                    label-size: 14px;
+                }
+
+                detail-done-touch := TouchArea {
+                    clicked => { root.detail-done(); }
+                }
+            }
+
+            Rectangle {
+                x: root.detail-kind == 2 ? 20px : 28px + (parent.width - 56px) / 3;
+                y: 166px;
+                width: root.detail-kind == 2 ? (parent.width - 48px) / 2 : (parent.width - 56px) / 3;
+                height: 38px;
+                border-radius: 19px;
+                background: detail-delete-touch.pressed ? #b91c1c : #dc2626;
+
+                IconText {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    label: "Delete";
+                    icon: 10;
+                    icon-color: #ffffff;
+                    icon-size: 14px;
+                    label-size: 14px;
+                }
+
+                detail-delete-touch := TouchArea {
+                    clicked => { root.detail-delete(); }
+                }
+            }
+
+            Rectangle {
+                x: root.detail-kind == 2 ? 28px + (parent.width - 48px) / 2 : 36px + 2 * (parent.width - 56px) / 3;
+                y: 166px;
+                width: root.detail-kind == 2 ? (parent.width - 48px) / 2 : (parent.width - 56px) / 3;
+                height: 38px;
+                border-radius: 19px;
+                background: detail-cancel-touch.pressed ? #11141a : #1b1f27;
+
+                IconText {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    label: "Cancel";
+                    icon: 9;
+                    icon-color: #f2f4f8;
+                    icon-size: 14px;
+                    label-size: 14px;
+                }
+
+                detail-cancel-touch := TouchArea {
+                    clicked => { root.detail-cancel(); }
+                }
+            }
+        }
+
+        // Konfirmasi hapus (kartu menyusut mengikuti isi)
         if root.confirming && root.form-visible : Rectangle {
             x: 0;
             y: 0;
             width: 100%;
             height: 100%;
-            background: #0e1014;
+            background: transparent;
 
             confirm-block := TouchArea {}
 
             Text {
                 x: 24px;
-                y: 62px;
+                y: 28px;
                 width: parent.width - 48px;
-                height: 48px;
+                height: 44px;
                 text: root.confirm-text;
                 color: #f2f4f8;
-                font-size: 13px;
+                font-size: 15px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
                 wrap: word-wrap;
@@ -674,18 +1408,22 @@ export component IslandWindow inherits Window {
 
             Rectangle {
                 x: 24px;
-                y: 124px;
+                y: 86px;
                 width: parent.width / 2 - 32px;
-                height: 34px;
-                border-radius: 17px;
+                height: 38px;
+                border-radius: 19px;
                 background: yes-touch.pressed ? #dc2626 : #ef4444;
 
-                Text {
-                    text: "Ya";
-                    color: #ffffff;
-                    font-size: 13px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                IconText {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    label: "Yes";
+                    icon: 10;
+                    icon-color: #ffffff;
+                    icon-size: 15px;
+                    label-size: 15px;
                 }
 
                 yes-touch := TouchArea {
@@ -695,18 +1433,22 @@ export component IslandWindow inherits Window {
 
             Rectangle {
                 x: parent.width / 2 + 8px;
-                y: 124px;
+                y: 86px;
                 width: parent.width / 2 - 32px;
-                height: 34px;
-                border-radius: 17px;
+                height: 38px;
+                border-radius: 19px;
                 background: no-touch.pressed ? #11141a : #1b1f27;
 
-                Text {
-                    text: "Tidak";
-                    color: #f2f4f8;
-                    font-size: 13px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                IconText {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    label: "No";
+                    icon: 9;
+                    icon-color: #f2f4f8;
+                    icon-size: 15px;
+                    label-size: 15px;
                 }
 
                 no-touch := TouchArea {
@@ -724,14 +1466,22 @@ export component IslandWindow inherits Window {
 
             alert-block := TouchArea {}
 
+            KindIcon {
+                x: 26px;
+                y: 31px;
+                width: 20px;
+                height: 20px;
+                kind: root.alert-kind;
+            }
+
             Text {
-                x: 24px;
+                x: 56px;
                 y: 14px;
-                width: parent.width - 48px;
+                width: parent.width - 80px;
                 height: 56px;
                 text: root.alert-text;
                 color: #f2f4f8;
-                font-size: 13px;
+                font-size: 15px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
                 wrap: word-wrap;
@@ -739,18 +1489,22 @@ export component IslandWindow inherits Window {
 
             Rectangle {
                 x: 24px;
-                y: 84px;
+                y: 86px;
                 width: 180px;
-                height: 34px;
-                border-radius: 17px;
+                height: 38px;
+                border-radius: 19px;
                 background: touch-done.pressed ? #dc2626 : #ef4444;
 
-                Text {
-                    text: "Selesai";
-                    color: #ffffff;
-                    font-size: 13px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                IconText {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    label: "Done";
+                    icon: 8;
+                    icon-color: #ffffff;
+                    icon-size: 15px;
+                    label-size: 15px;
                 }
 
                 touch-done := TouchArea {
@@ -760,18 +1514,22 @@ export component IslandWindow inherits Window {
 
             Rectangle {
                 x: 216px;
-                y: 84px;
+                y: 86px;
                 width: 180px;
-                height: 34px;
-                border-radius: 17px;
+                height: 38px;
+                border-radius: 19px;
                 background: touch-snooze.pressed ? #11141a : #1b1f27;
 
-                Text {
-                    text: "Tunda 5 menit";
-                    color: #f2f4f8;
-                    font-size: 13px;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                IconText {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    label: "Snooze 5 min";
+                    icon: 3;
+                    icon-color: #f2f4f8;
+                    icon-size: 15px;
+                    label-size: 15px;
                 }
 
                 touch-snooze := TouchArea {

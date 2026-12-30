@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub enum Kind {
     Alarm,
     Todo,
+    Note,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -17,6 +18,9 @@ pub enum Repeat {
     None,
     Daily,
     Weekly,
+    /// Sekali pada tanggal `DD/MM`; disimpan sebagai `None` + `due_at` tanggal itu.
+    #[serde(skip)]
+    Custom,
 }
 
 impl Repeat {
@@ -65,13 +69,13 @@ impl Day {
 
     pub fn short(self) -> &'static str {
         match self {
-            Day::Mon => "Sen",
-            Day::Tue => "Sel",
-            Day::Wed => "Rab",
-            Day::Thu => "Kam",
-            Day::Fri => "Jum",
-            Day::Sat => "Sab",
-            Day::Sun => "Min",
+            Day::Mon => "Mon",
+            Day::Tue => "Tue",
+            Day::Wed => "Wed",
+            Day::Thu => "Thu",
+            Day::Fri => "Fri",
+            Day::Sat => "Sat",
+            Day::Sun => "Sun",
         }
     }
 }
@@ -87,39 +91,33 @@ pub struct Item {
     pub repeat: Repeat,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repeat_at: Option<DateTime<Local>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<DateTime<Local>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldError {
     NameEmpty,
+    NoteEmpty,
     DeadlineFormat,
     DeadlineInvalid,
     TimeFormat,
     TimeNeedsClock,
+    DateFormat,
+    DateInvalid,
 }
 
-/// Item to-do baru dari kolom nama + deadline `DD/MM HH:MM`.
+/// Item to-do baru dari kolom nama + deadline (`30 12 17.00` / `30/12 17:00`).
 pub fn parse_todo(name: &str, deadline: &str, now: DateTime<Local>) -> Result<Item, FieldError> {
     let text = name.trim();
     if text.is_empty() {
         return Err(FieldError::NameEmpty);
     }
-    let s = deadline.trim();
-    let (date, time) = s
-        .split_once(char::is_whitespace)
-        .ok_or(FieldError::DeadlineFormat)?;
-    let (dd, mo) = two_digits(date.trim(), '/').ok_or(FieldError::DeadlineFormat)?;
-    let (hh, mi) = two_digits(time.trim(), ':').ok_or(FieldError::DeadlineFormat)?;
-    if hh > 23 || mi > 59 || !(1..=12).contains(&mo) || !(1..=31).contains(&dd) {
+    let (dd, mo, hh, mi) = parse_date_time(deadline).ok_or(FieldError::DeadlineFormat)?;
+    if !valid_due(dd, mo, hh, mi) {
         return Err(FieldError::DeadlineInvalid);
     }
-    let year = now.year();
-    let this_year = local_dt(year, mo, dd, hh, mi).ok_or(FieldError::DeadlineInvalid)?;
-    let due_at = if this_year >= now {
-        this_year
-    } else {
-        local_dt(year + 1, mo, dd, hh, mi).ok_or(FieldError::DeadlineInvalid)?
-    };
+    let due_at = rolled_due(mo, dd, hh, mi, now).ok_or(FieldError::DeadlineInvalid)?;
     Ok(Item {
         id: String::new(),
         kind: Kind::Todo,
@@ -128,15 +126,93 @@ pub fn parse_todo(name: &str, deadline: &str, now: DateTime<Local>) -> Result<It
         done: false,
         repeat: Repeat::None,
         repeat_at: None,
+        created_at: None,
     })
 }
 
+/// Item catatan bebas; `due_at` diisi waktu dibuat agar bentuk item seragam.
+pub fn parse_note(text: &str, now: DateTime<Local>) -> Result<Item, FieldError> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(FieldError::NoteEmpty);
+    }
+    Ok(Item {
+        id: String::new(),
+        kind: Kind::Note,
+        text: text.to_string(),
+        due_at: now,
+        done: false,
+        repeat: Repeat::None,
+        repeat_at: None,
+        created_at: Some(now),
+    })
+}
+
+/// Item to-do yang diedit dari layar detail: id & status selesai dipertahankan.
+pub fn edit_todo(
+    existing: &Item,
+    name: &str,
+    deadline: &str,
+    now: DateTime<Local>,
+) -> Result<Item, FieldError> {
+    let mut item = parse_todo(name, deadline, now)?;
+    item.id = existing.id.clone();
+    item.done = existing.done;
+    Ok(item)
+}
+
+/// Item alarm yang diedit dari layar detail: judul + waktu/tanggal, id & ulangi dipertahankan.
+/// Alarm sekali memakai `DD/MM HH:MM`; Everyday/Weekly cukup `HH:MM`.
+pub fn edit_alarm(
+    existing: &Item,
+    name: &str,
+    when: &str,
+    now: DateTime<Local>,
+) -> Result<Item, FieldError> {
+    let text = name.trim();
+    if text.is_empty() {
+        return Err(FieldError::NameEmpty);
+    }
+    match existing.repeat {
+        Repeat::None => {
+            let (dd, mo, hh, mi) = parse_date_time(when).ok_or(FieldError::DeadlineFormat)?;
+            if !valid_due(dd, mo, hh, mi) {
+                return Err(FieldError::DeadlineInvalid);
+            }
+            let due_at = rolled_due(mo, dd, hh, mi, now).ok_or(FieldError::DeadlineInvalid)?;
+            Ok(Item {
+                id: existing.id.clone(),
+                kind: Kind::Alarm,
+                text: text.to_string(),
+                due_at,
+                done: existing.done,
+                repeat: Repeat::None,
+                repeat_at: None,
+                created_at: existing.created_at,
+            })
+        }
+        repeat @ (Repeat::Daily | Repeat::Weekly) => {
+            let day = existing
+                .repeat_at
+                .map(|a| Day::from_weekday(a.weekday()))
+                .unwrap_or_else(|| Day::from_weekday(now.weekday()));
+            let mut item = parse_alarm(name, when, repeat, day, "", now)?;
+            item.id = existing.id.clone();
+            item.done = existing.done;
+            Ok(item)
+        }
+        Repeat::Custom => unreachable!("custom disimpan sebagai none"),
+    }
+}
+
 /// Item alarm baru dari kolom nama + jam (`HH:MM` atau `25m`/`2j`) + ulangi.
+/// `date` (`DD/MM`) hanya dipakai untuk `Repeat::Custom`.
 pub fn parse_alarm(
     name: &str,
     time: &str,
     repeat: Repeat,
     day: Day,
+    date: &str,
     now: DateTime<Local>,
 ) -> Result<Item, FieldError> {
     let text = name.trim();
@@ -144,12 +220,16 @@ pub fn parse_alarm(
         return Err(FieldError::NameEmpty);
     }
     let s = time.trim();
-    let due_at = if s.contains(':') {
-        let (hh, mi) = two_digits(s, ':').ok_or(FieldError::TimeFormat)?;
+    let due_at = if s.contains(':') || s.contains('.') {
+        let (hh, mi) = parse_time(s).ok_or(FieldError::TimeFormat)?;
         if hh > 23 || mi > 59 {
             return Err(FieldError::TimeFormat);
         }
-        clock_due(hh, mi, repeat, day, now)
+        if repeat == Repeat::Custom {
+            custom_due(hh, mi, date, now)?
+        } else {
+            clock_due(hh, mi, repeat, day, now)
+        }
     } else {
         let due = duration_due(s, now).ok_or(FieldError::TimeFormat)?;
         if repeat != Repeat::None {
@@ -157,7 +237,12 @@ pub fn parse_alarm(
         }
         due
     };
-    let repeat_at = if repeat == Repeat::None {
+    let stored = if repeat == Repeat::Custom {
+        Repeat::None
+    } else {
+        repeat
+    };
+    let repeat_at = if stored == Repeat::None {
         None
     } else {
         Some(due_at)
@@ -168,8 +253,9 @@ pub fn parse_alarm(
         text: text.to_string(),
         due_at,
         done: false,
-        repeat,
+        repeat: stored,
         repeat_at,
+        created_at: None,
     })
 }
 
@@ -195,7 +281,19 @@ fn duration_due(s: &str, now: DateTime<Local>) -> Option<DateTime<Local>> {
 fn clock_due(hh: u32, mi: u32, repeat: Repeat, day: Day, now: DateTime<Local>) -> DateTime<Local> {
     let today = now.date_naive();
     match repeat {
-        Repeat::Weekly => {
+        Repeat::Daily => {
+            if let Some(dt) = local_at(today, hh, mi) {
+                if dt >= now {
+                    return dt;
+                }
+            }
+            today
+                .checked_add_signed(Duration::days(1))
+                .and_then(|d| local_at(d, hh, mi))
+                .unwrap_or(now)
+        }
+        // Once memakai hari yang dipilih; Weekly mengulang di hari itu.
+        Repeat::None | Repeat::Weekly => {
             for k in 0..=7 {
                 let Some(date) = today.checked_add_signed(Duration::days(k)) else {
                     break;
@@ -210,18 +308,21 @@ fn clock_due(hh: u32, mi: u32, repeat: Repeat, day: Day, now: DateTime<Local>) -
             }
             now + Duration::days(7)
         }
-        _ => {
-            if let Some(dt) = local_at(today, hh, mi) {
-                if dt >= now {
-                    return dt;
-                }
-            }
-            today
-                .checked_add_signed(Duration::days(1))
-                .and_then(|d| local_at(d, hh, mi))
-                .unwrap_or(now)
-        }
+        Repeat::Custom => unreachable!("custom dihitung oleh custom_due"),
     }
+}
+
+fn custom_due(
+    hh: u32,
+    mi: u32,
+    date: &str,
+    now: DateTime<Local>,
+) -> Result<DateTime<Local>, FieldError> {
+    let (dd, mo) = parse_date(date).ok_or(FieldError::DateFormat)?;
+    if !(1..=12).contains(&mo) || !(1..=31).contains(&dd) {
+        return Err(FieldError::DateInvalid);
+    }
+    rolled_due(mo, dd, hh, mi, now).ok_or(FieldError::DateInvalid)
 }
 
 fn local_at(date: NaiveDate, hh: u32, mi: u32) -> Option<DateTime<Local>> {
@@ -233,13 +334,64 @@ fn local_at(date: NaiveDate, hh: u32, mi: u32) -> Option<DateTime<Local>> {
     }
 }
 
-fn two_digits(part: &str, sep: char) -> Option<(u32, u32)> {
-    let (a, b) = part.split_once(sep)?;
-    let digits = |x: &str| x.len() == 2 && x.bytes().all(|c| c.is_ascii_digit());
-    if !digits(a) || !digits(b) {
+fn parse_two_digits(s: &str) -> Option<u32> {
+    if s.len() == 2 && s.bytes().all(|c| c.is_ascii_digit()) {
+        s.parse().ok()
+    } else {
+        None
+    }
+}
+
+fn parse_time(s: &str) -> Option<(u32, u32)> {
+    let sep = if s.contains(':') {
+        ':'
+    } else if s.contains('.') {
+        '.'
+    } else {
+        return None;
+    };
+    let (a, b) = s.split_once(sep)?;
+    Some((parse_two_digits(a)?, parse_two_digits(b)?))
+}
+
+/// `30 12` atau `30/12`.
+fn parse_date(s: &str) -> Option<(u32, u32)> {
+    let normalized = s.trim().replace('/', " ");
+    let mut it = normalized.split_whitespace();
+    let dd = parse_two_digits(it.next()?)?;
+    let mo = parse_two_digits(it.next()?)?;
+    if it.next().is_some() {
         return None;
     }
-    Some((a.parse().ok()?, b.parse().ok()?))
+    Some((dd, mo))
+}
+
+/// `30 12 17.00`, `30/12 17.00`, `30/12 17:00`, `30 12 17:00`.
+fn parse_date_time(s: &str) -> Option<(u32, u32, u32, u32)> {
+    let normalized = s.trim().replace('/', " ");
+    let mut it = normalized.split_whitespace();
+    let dd = parse_two_digits(it.next()?)?;
+    let mo = parse_two_digits(it.next()?)?;
+    let (hh, mi) = parse_time(it.next()?)?;
+    if it.next().is_some() {
+        return None;
+    }
+    Some((dd, mo, hh, mi))
+}
+
+fn valid_due(dd: u32, mo: u32, hh: u32, mi: u32) -> bool {
+    (1..=12).contains(&mo) && (1..=31).contains(&dd) && hh <= 23 && mi <= 59
+}
+
+/// Tanggal/jam yang sudah lewat tahun ini dianggap tahun depan.
+fn rolled_due(mo: u32, dd: u32, hh: u32, mi: u32, now: DateTime<Local>) -> Option<DateTime<Local>> {
+    let year = now.year();
+    let this_year = local_dt(year, mo, dd, hh, mi)?;
+    if this_year >= now {
+        Some(this_year)
+    } else {
+        local_dt(year + 1, mo, dd, hh, mi)
+    }
 }
 
 fn local_dt(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> Option<DateTime<Local>> {
@@ -275,7 +427,16 @@ mod tests {
         day: Day,
         n: DateTime<Local>,
     ) -> Result<Item, FieldError> {
-        parse_alarm(name, time, repeat, day, n)
+        parse_alarm(name, time, repeat, day, "", n)
+    }
+
+    fn alarm_custom(
+        name: &str,
+        time: &str,
+        date: &str,
+        n: DateTime<Local>,
+    ) -> Result<Item, FieldError> {
+        parse_alarm(name, time, Repeat::Custom, Day::Wed, date, n)
     }
 
     #[test]
@@ -288,6 +449,16 @@ mod tests {
         assert!(item.id.is_empty());
         assert_eq!(item.repeat, Repeat::None);
         assert_eq!(item.repeat_at, None);
+    }
+
+    #[test]
+    fn todo_accepts_space_date_and_dot_time() {
+        let item = todo("tugas", "30 12 17.00", now()).unwrap();
+        assert_eq!(item.due_at, at(2026, 12, 30, 17, 0));
+        let item = todo("tugas", "30/12 17.00", now()).unwrap();
+        assert_eq!(item.due_at, at(2026, 12, 30, 17, 0));
+        let item = todo("tugas", "30 12 17:00", now()).unwrap();
+        assert_eq!(item.due_at, at(2026, 12, 30, 17, 0));
     }
 
     #[test]
@@ -320,7 +491,8 @@ mod tests {
             "",
             "abc",
             "30/12",
-            "30/12 23.59",
+            "30 12",
+            "30 12 23",
             "3/12 23:59",
             "30/12 9:59",
             "23:59",
@@ -435,11 +607,84 @@ mod tests {
     }
 
     #[test]
-    fn alarm_clock_tomorrow_when_passed_or_equal_now() {
+    fn alarm_clock_passed_or_equal_now_uses_selected_day() {
+        // Sekali memakai hari pilihan: Rabu jam lewat → Rabu depan, bukan besok.
         let item = alarm("rapat", "07:30", Repeat::None, Day::Wed, now()).unwrap();
-        assert_eq!(item.due_at, at(2026, 12, 31, 7, 30));
+        assert_eq!(item.due_at, at(2027, 1, 6, 7, 30));
+        assert_eq!(item.repeat, Repeat::None);
+        assert_eq!(item.repeat_at, None);
         let item = alarm("rapat", "10:00", Repeat::None, Day::Wed, now()).unwrap();
         assert_eq!(item.due_at, at(2026, 12, 30, 10, 0));
+        // Hari lain: Jumat terdekat.
+        let item = alarm("rapat", "07:30", Repeat::None, Day::Fri, now()).unwrap();
+        assert_eq!(item.due_at, at(2027, 1, 1, 7, 30));
+        assert_eq!(item.due_at.weekday(), Weekday::Fri);
+    }
+
+    #[test]
+    fn alarm_everyday_today_or_tomorrow_ignores_selected_day() {
+        let item = alarm("obat", "11:00", Repeat::Daily, Day::Fri, now()).unwrap();
+        assert_eq!(item.due_at, at(2026, 12, 30, 11, 0));
+        let item = alarm("obat", "07:30", Repeat::Daily, Day::Fri, now()).unwrap();
+        assert_eq!(item.due_at, at(2026, 12, 31, 7, 30));
+    }
+
+    #[test]
+    fn alarm_custom_single_date_once() {
+        let item = alarm_custom("wisuda", "08:00", "31/12", now()).unwrap();
+        assert_eq!(item.due_at, at(2026, 12, 31, 8, 0));
+        assert_eq!(item.repeat, Repeat::None);
+        assert_eq!(item.repeat_at, None);
+        assert!(!item.done);
+
+        let item = alarm_custom("wisuda", "08:00", " 30/12 ", at(2026, 12, 30, 7, 0)).unwrap();
+        assert_eq!(item.due_at, at(2026, 12, 30, 8, 0));
+    }
+
+    #[test]
+    fn alarm_custom_passed_date_goes_next_year() {
+        let item = alarm_custom("wisuda", "08:00", "29/12", now()).unwrap();
+        assert_eq!(item.due_at, at(2027, 12, 29, 8, 0));
+        let item = alarm_custom("wisuda", "09:00", "30/12", now()).unwrap();
+        assert_eq!(item.due_at, at(2027, 12, 30, 9, 0));
+    }
+
+    #[test]
+    fn alarm_custom_bad_date_errors() {
+        for s in ["", "abc", "30/12/2026", "3/12", "30/12 extra", "30-12"] {
+            assert_eq!(
+                alarm_custom("wisuda", "08:00", s, now()),
+                Err(FieldError::DateFormat),
+                "input: {s}"
+            );
+        }
+        for s in ["31/02", "30/13", "00/01", "29/02"] {
+            assert_eq!(
+                alarm_custom("wisuda", "08:00", s, now()),
+                Err(FieldError::DateInvalid),
+                "input: {s}"
+            );
+        }
+    }
+
+    #[test]
+    fn alarm_accepts_dot_time_and_space_custom_date() {
+        let item = alarm("rapat", "17.00", Repeat::None, Day::Wed, now()).unwrap();
+        assert_eq!(item.due_at, at(2026, 12, 30, 17, 0));
+        let item = alarm_custom("wisuda", "08.00", "31 12", now()).unwrap();
+        assert_eq!(item.due_at, at(2026, 12, 31, 8, 0));
+    }
+
+    #[test]
+    fn alarm_custom_rejects_duration() {
+        assert_eq!(
+            alarm_custom("wisuda", "25m", "31/12", now()),
+            Err(FieldError::TimeNeedsClock)
+        );
+        assert_eq!(
+            alarm_custom("wisuda", "07;30", "31/12", now()),
+            Err(FieldError::TimeFormat)
+        );
     }
 
     #[test]
@@ -450,7 +695,8 @@ mod tests {
             "7:30",
             "07:3",
             "ab:cd",
-            "07.30",
+            "07;30",
+            "07.30.00",
             "07:30 extra",
             "-1:00",
         ] {
@@ -510,8 +756,80 @@ mod tests {
 
     #[test]
     fn day_labels_and_index() {
-        assert_eq!(Day::from_index(0).short(), "Sen");
-        assert_eq!(Day::from_index(6).short(), "Min");
-        assert_eq!(Day::from_index(7).short(), "Sen");
+        assert_eq!(Day::from_index(0).short(), "Mon");
+        assert_eq!(Day::from_index(6).short(), "Sun");
+        assert_eq!(Day::from_index(7).short(), "Mon");
+    }
+
+    #[test]
+    fn note_builds_item_and_trims_text() {
+        let item = parse_note("  belajar   bab 3  ", now()).unwrap();
+        assert_eq!(item.kind, Kind::Note);
+        assert_eq!(item.text, "belajar   bab 3");
+        assert_eq!(item.created_at, Some(now()));
+        assert_eq!(item.due_at, now());
+        assert!(!item.done);
+        assert!(item.id.is_empty());
+    }
+
+    #[test]
+    fn note_empty_is_error() {
+        assert_eq!(parse_note("", now()), Err(FieldError::NoteEmpty));
+        assert_eq!(parse_note("   ", now()), Err(FieldError::NoteEmpty));
+    }
+
+    #[test]
+    fn edit_todo_keeps_id_and_done_flag() {
+        let mut existing = todo("lama", "30/12 23:59", now()).unwrap();
+        existing.id = "id-1".into();
+        let edited = edit_todo(&existing, "baru", "31 12 17.00", now()).unwrap();
+        assert_eq!(edited.id, "id-1");
+        assert_eq!(edited.text, "baru");
+        assert_eq!(edited.due_at, at(2026, 12, 31, 17, 0));
+        assert_eq!(edited.kind, Kind::Todo);
+        assert_eq!(
+            edit_todo(&existing, "", "31 12 17.00", now()),
+            Err(FieldError::NameEmpty)
+        );
+        assert_eq!(
+            edit_todo(&existing, "baru", "31 12", now()),
+            Err(FieldError::DeadlineFormat)
+        );
+    }
+
+    #[test]
+    fn edit_once_alarm_accepts_date_and_time_and_keeps_id() {
+        let mut existing = alarm("lama", "17.00", Repeat::None, Day::Wed, now()).unwrap();
+        existing.id = "id-2".into();
+        let edited = edit_alarm(&existing, "baru", "31 12 18.30", now()).unwrap();
+        assert_eq!(edited.id, "id-2");
+        assert_eq!(edited.text, "baru");
+        assert_eq!(edited.due_at, at(2026, 12, 31, 18, 30));
+        assert_eq!(edited.repeat, Repeat::None);
+        assert!(!edited.done);
+    }
+
+    #[test]
+    fn edit_recurring_alarm_accepts_time_and_keeps_schedule() {
+        let mut daily = alarm("obat", "07.30", Repeat::Daily, Day::Wed, now()).unwrap();
+        daily.id = "id-3".into();
+        daily.done = false;
+        let edited = edit_alarm(&daily, "obat baru", "08.15", now()).unwrap();
+        assert_eq!(edited.id, "id-3");
+        assert_eq!(edited.text, "obat baru");
+        assert_eq!(edited.due_at, at(2026, 12, 31, 8, 15));
+        assert_eq!(edited.repeat, Repeat::Daily);
+        assert_eq!(edited.repeat_at, Some(at(2026, 12, 31, 8, 15)));
+
+        let mut weekly = alarm("jumat", "07.30", Repeat::Weekly, Day::Fri, now()).unwrap();
+        weekly.id = "id-4".into();
+        let edited = edit_alarm(&weekly, "jumat", "08.15", now()).unwrap();
+        assert_eq!(edited.due_at.weekday(), Weekday::Fri);
+        assert_eq!(edited.due_at.format("%H:%M").to_string(), "08:15");
+        assert_eq!(edited.repeat, Repeat::Weekly);
+        assert_eq!(
+            edit_alarm(&weekly, "jumat", "25m", now()),
+            Err(FieldError::TimeNeedsClock)
+        );
     }
 }

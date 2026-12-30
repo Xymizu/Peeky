@@ -1,5 +1,8 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod hover;
 mod layout;
+mod notes;
 mod parser;
 mod platform;
 mod scheduler;
@@ -15,12 +18,19 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use chrono::{Datelike, Local};
+use chrono::{DateTime, Datelike, Local};
 use hover::Hover;
 use layout::Mode;
-use parser::{Day, FieldError, Item, Repeat};
+use parser::{Day, FieldError, Item, Kind, Repeat};
 use sound::AlarmSound;
 use store::{Data, Edge, Settings};
+
+#[derive(PartialEq, Eq)]
+struct EventView {
+    kind: i32,
+    text: String,
+    time: String,
+}
 
 struct App {
     hover: Hover,
@@ -33,10 +43,39 @@ struct App {
     mode: Mode,
     repeat: Repeat,
     day: usize,
+    detail: Option<String>,
     confirm: Option<String>,
     clock_on: bool,
     todo_rows: Vec<todo::Row>,
     alarm_rows: Vec<todo::AlarmRow>,
+    note_rows: Vec<notes::Row>,
+    page: usize,
+    todo_page: usize,
+    alarm_page: usize,
+    note_page: usize,
+    event: Option<EventView>,
+    settings_open: bool,
+}
+
+/// Jumlah item daftar mode aktif (untuk batas halaman).
+fn current_len(app: &App) -> usize {
+    match app.mode {
+        Mode::Todo => todo::rows(&app.items, Local::now()).len(),
+        Mode::Alarm => todo::alarm_rows(&app.items).len(),
+        Mode::Clipboard => app.temps.len(),
+        Mode::Notes => notes::rows(&app.items).len(),
+    }
+}
+
+fn clamp_current_page(app: &mut App) {
+    app.page = layout::clamp_page(app.page, current_len(app));
+}
+
+fn kind_id(kind: Kind) -> i32 {
+    match kind {
+        Kind::Todo | Kind::Note => 0,
+        Kind::Alarm => 1,
+    }
 }
 
 fn show_message(ui: &IslandWindow, text: &str, good: bool) {
@@ -46,6 +85,11 @@ fn show_message(ui: &IslandWindow, text: &str, good: bool) {
 }
 
 fn data_path() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("peeky").join("data.json"))
+}
+
+/// Lokasi data lama sebelum rename; dibaca sekali bila data baru belum ada.
+fn legacy_data_path() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("island-pc").join("data.json"))
 }
 
@@ -60,11 +104,16 @@ fn persist(app: &App) {
 
 fn sync_todos(ui: &IslandWindow, app: &mut App) {
     let rows = todo::rows(&app.items, Local::now());
-    // Hanya set model saat isi berubah: renderer software menggambar ulang tiap properti berubah.
-    if rows == app.todo_rows {
+    let page = if app.mode == Mode::Todo {
+        layout::clamp_page(app.page, rows.len())
+    } else {
+        0
+    };
+    // Hanya set model saat isi/halaman berubah: renderer software menggambar ulang tiap properti berubah.
+    if rows == app.todo_rows && page == app.todo_page {
         return;
     }
-    let model: Vec<TodoRow> = rows
+    let model: Vec<TodoRow> = layout::page_slice(&rows, page)
         .iter()
         .map(|r| TodoRow {
             id: r.id.as_str().into(),
@@ -74,15 +123,21 @@ fn sync_todos(ui: &IslandWindow, app: &mut App) {
         })
         .collect();
     app.todo_rows = rows;
+    app.todo_page = page;
     ui.set_todos(slint::ModelRc::new(slint::VecModel::from(model)));
 }
 
 fn sync_alarms(ui: &IslandWindow, app: &mut App) {
     let rows = todo::alarm_rows(&app.items);
-    if rows == app.alarm_rows {
+    let page = if app.mode == Mode::Alarm {
+        layout::clamp_page(app.page, rows.len())
+    } else {
+        0
+    };
+    if rows == app.alarm_rows && page == app.alarm_page {
         return;
     }
-    let model: Vec<AlarmRow> = rows
+    let model: Vec<AlarmRow> = layout::page_slice(&rows, page)
         .iter()
         .map(|r| AlarmRow {
             id: r.id.as_str().into(),
@@ -91,12 +146,17 @@ fn sync_alarms(ui: &IslandWindow, app: &mut App) {
         })
         .collect();
     app.alarm_rows = rows;
+    app.alarm_page = page;
     ui.set_alarms(slint::ModelRc::new(slint::VecModel::from(model)));
 }
 
 fn sync_temps(ui: &IslandWindow, app: &App) {
-    let rows: Vec<TempRow> = app
-        .temps
+    let page = if app.mode == Mode::Clipboard {
+        layout::clamp_page(app.page, app.temps.len())
+    } else {
+        0
+    };
+    let rows: Vec<TempRow> = layout::page_slice(&app.temps, page)
         .iter()
         .map(|t| TempRow {
             text: t.as_str().into(),
@@ -105,30 +165,157 @@ fn sync_temps(ui: &IslandWindow, app: &App) {
     ui.set_temps(slint::ModelRc::new(slint::VecModel::from(rows)));
 }
 
+fn sync_notes(ui: &IslandWindow, app: &mut App) {
+    let rows = notes::rows(&app.items);
+    let page = if app.mode == Mode::Notes {
+        layout::clamp_page(app.page, rows.len())
+    } else {
+        0
+    };
+    if rows == app.note_rows && page == app.note_page {
+        return;
+    }
+    let model: Vec<NoteRow> = layout::page_slice(&rows, page)
+        .iter()
+        .map(|r| NoteRow {
+            id: r.id.as_str().into(),
+            text: r.text.as_str().into(),
+        })
+        .collect();
+    app.note_rows = rows;
+    app.note_page = page;
+    ui.set_notes(slint::ModelRc::new(slint::VecModel::from(model)));
+}
+
 fn sync_all(ui: &IslandWindow, app: &mut App) {
     sync_todos(ui, app);
     sync_alarms(ui, app);
     sync_temps(ui, app);
+    sync_notes(ui, app);
 }
 
-/// Hitung ukuran kartu melebar dari mode + jumlah baris, lalu teruskan ke UI & hit-test.
+/// Perbarui pengingat dekat waktu di pil ringkas; hanya set properti saat isinya berubah.
+fn sync_event(ui: &IslandWindow, app: &mut App) {
+    let now: DateTime<Local> = Local::now();
+    let next = scheduler::near(&app.items, now).map(|i| EventView {
+        kind: kind_id(i.kind),
+        text: i.text.clone(),
+        time: i.due_at.format("%H.%M").to_string(),
+    });
+    if next == app.event {
+        return;
+    }
+    let on = next.is_some();
+    app.event = next;
+    ui.set_event_on(on);
+    if let Some(e) = &app.event {
+        ui.set_event_kind(e.kind);
+        ui.set_event_text(e.text.as_str().into());
+        ui.set_event_time(e.time.as_str().into());
+    } else {
+        ui.set_event_text("".into());
+        ui.set_event_time("".into());
+    }
+    update_layout(ui, app);
+}
+
+/// Hitung ukuran kartu melebar dari mode + jumlah baris + layar yang menutupi form,
+/// lalu teruskan ke UI & hit-test.
 fn update_layout(ui: &IslandWindow, app: &App) {
     let counts = layout::Counts {
         todo: todo::rows(&app.items, Local::now()).len(),
         alarm: todo::alarm_rows(&app.items).len(),
         temp: app.temps.len(),
+        note: notes::rows(&app.items).len(),
     };
+    let overlay = if app.active.is_some() {
+        layout::Overlay::Alert
+    } else if app.confirm.is_some() {
+        layout::Overlay::Confirm
+    } else if app.detail.is_some() {
+        layout::Overlay::Detail
+    } else {
+        layout::Overlay::None
+    };
+    let n = match app.mode {
+        Mode::Todo => counts.todo,
+        Mode::Alarm => counts.alarm,
+        Mode::Clipboard => counts.temp,
+        Mode::Notes => counts.note,
+    };
+    let page = layout::clamp_page(app.page, n);
+    ui.set_can_prev(page > 0);
+    ui.set_can_next(page + 1 < layout::page_count(n));
     let (w, h) = layout::card_size(
         app.mode,
-        app.repeat == Repeat::Weekly,
+        app.repeat != Repeat::Daily,
         &counts,
         &app.temps,
-        app.active.is_some(),
+        overlay,
     );
     ui.set_card_w(w);
     ui.set_card_h(h);
     let expanded = ui.get_expanded() || app.active.is_some();
-    platform::update_shape(ui.window(), app.settings.edge, expanded, w, h);
+    let wide = app.clock_on || app.event.is_some();
+    platform::update_shape(ui.window(), app.settings.edge, wide, expanded, w, h);
+}
+
+/// Isi kolom detail item: to-do `DD/MM HH.MM`; alarm sekali tanggal+jam, berulang jam saja.
+fn detail_when(item: &Item) -> String {
+    match item.kind {
+        Kind::Todo => item.due_at.format("%d/%m %H.%M").to_string(),
+        Kind::Alarm if item.repeat == Repeat::None => item.due_at.format("%d/%m %H.%M").to_string(),
+        Kind::Alarm => item.due_at.format("%H.%M").to_string(),
+        Kind::Note => String::new(),
+    }
+}
+
+fn open_detail(ui: &IslandWindow, app: &mut App, id: &str) {
+    let Some(item) = app.items.iter().find(|i| i.id == id) else {
+        return;
+    };
+    let (kind, text, when) = (item.kind, item.text.clone(), detail_when(item));
+    app.detail = Some(id.to_string());
+    app.confirm = None;
+    app.repeat = item.repeat;
+    let repeat_id = match item.repeat {
+        Repeat::Daily => 1,
+        Repeat::Weekly => 2,
+        _ => 0,
+    };
+    ui.set_confirming(false);
+    ui.set_detail_kind(if kind == Kind::Note { 2 } else { kind_id(kind) });
+    ui.set_repeat_id(repeat_id);
+    ui.set_show_error(false);
+    ui.set_note_text(if kind == Kind::Note {
+        text.as_str().into()
+    } else {
+        "".into()
+    });
+    if kind == Kind::Todo {
+        ui.set_todo_name(text.as_str().into());
+        ui.set_todo_deadline(when.as_str().into());
+        ui.set_alarm_time("".into());
+    } else if kind == Kind::Alarm {
+        ui.set_alarm_name(text.as_str().into());
+        ui.set_alarm_time(when.as_str().into());
+        ui.set_todo_deadline("".into());
+    }
+    ui.set_detail_on(true);
+    update_layout(ui, app);
+}
+
+fn close_detail(ui: &IslandWindow, app: &mut App) {
+    app.detail = None;
+    app.repeat = Repeat::None;
+    ui.set_detail_on(false);
+    ui.set_repeat_id(0);
+    ui.set_show_error(false);
+    ui.set_todo_name("".into());
+    ui.set_todo_deadline("".into());
+    ui.set_alarm_name("".into());
+    ui.set_alarm_time("".into());
+    ui.set_note_text("".into());
 }
 
 fn edge_id(edge: Edge) -> i32 {
@@ -146,14 +333,20 @@ fn clear_fields(ui: &IslandWindow) {
     ui.set_todo_deadline("".into());
     ui.set_alarm_name("".into());
     ui.set_alarm_time("".into());
+    ui.set_alarm_date("".into());
     ui.set_show_error(false);
 }
 
 fn close_island(ui: &IslandWindow, app: &mut App) {
     app.hover.collapse();
+    app.detail = None;
     app.confirm = None;
+    app.settings_open = false;
+    ui.set_settings_on(false);
+    ui.set_detail_on(false);
     app.mode = Mode::Todo;
     app.repeat = Repeat::None;
+    app.page = 0;
     ui.set_confirming(false);
     ui.set_mode_id(Mode::Todo.id());
     ui.set_repeat_id(0);
@@ -176,16 +369,14 @@ fn check_alerts(ui: &IslandWindow, app: &mut App) {
         return;
     };
     let item = &app.items[idx];
-    let text = format!(
-        "Jam {}, kerjakan: {}",
-        item.due_at.format("%H.%M"),
-        item.text
-    );
+    let kind = kind_id(item.kind);
+    let text = format!("At {}, do: {}", item.due_at.format("%H.%M"), item.text);
     app.active = Some(idx);
     app.confirm = None;
     ui.set_confirming(false);
     app.hover.set_locked(true);
     app.sound = AlarmSound::start();
+    ui.set_alert_kind(kind);
     ui.set_alert_text(text.into());
     ui.set_alerting(true);
     ui.set_expanded(true);
@@ -201,25 +392,29 @@ fn finish_alert(ui: &IslandWindow, app: &mut App) {
     check_alerts(ui, app);
     if app.active.is_none() {
         close_island(ui, app);
+        sync_event(ui, app);
     }
     update_layout(ui, app);
 }
 
 fn todo_error(e: FieldError) -> &'static str {
     match e {
-        FieldError::NameEmpty => "Nama tugas tidak boleh kosong",
-        FieldError::DeadlineFormat => "Contoh: 30/12 23:59",
-        FieldError::DeadlineInvalid => "Tanggal tidak valid",
-        FieldError::TimeFormat => "Contoh jam: 07:30 atau 25m",
-        FieldError::TimeNeedsClock => "Pakai jam HH:MM untuk berulang",
+        FieldError::NameEmpty => "Task name cannot be empty",
+        FieldError::NoteEmpty => "Note cannot be empty",
+        FieldError::DeadlineFormat => "Example: 30 12 17.00",
+        FieldError::DeadlineInvalid => "Invalid date",
+        FieldError::TimeFormat => "Example time: 17.00 or 25m",
+        FieldError::TimeNeedsClock => "Use HH:MM for this option",
+        FieldError::DateFormat => "Example date: 30 12",
+        FieldError::DateInvalid => "Invalid date",
     }
 }
 
 fn alarm_error(e: FieldError) -> &'static str {
     match e {
-        FieldError::NameEmpty => "Nama alarm tidak boleh kosong",
-        FieldError::TimeFormat => "Contoh jam: 07:30 atau 25m",
-        FieldError::TimeNeedsClock => "Pakai jam HH:MM untuk berulang",
+        FieldError::NameEmpty => "Alarm name cannot be empty",
+        FieldError::TimeFormat => "Example time: 17.00 or 25m",
+        FieldError::TimeNeedsClock => "Use HH:MM for this option",
         other => todo_error(other),
     }
 }
@@ -233,7 +428,9 @@ fn main() -> Result<(), slint::PlatformError> {
     let path = data_path();
     let data = path
         .as_ref()
+        .filter(|p| p.exists())
         .and_then(|p| store::load(p).ok())
+        .or_else(|| legacy_data_path().and_then(|p| store::load(&p).ok()))
         .unwrap_or_default();
     let state = Rc::new(RefCell::new(App {
         hover: Hover::default(),
@@ -246,10 +443,18 @@ fn main() -> Result<(), slint::PlatformError> {
         mode: Mode::Todo,
         repeat: Repeat::None,
         day: Local::now().weekday().num_days_from_monday() as usize,
+        detail: None,
         confirm: None,
         clock_on: false,
         todo_rows: Vec::new(),
         alarm_rows: Vec::new(),
+        note_rows: Vec::new(),
+        page: 0,
+        todo_page: 0,
+        alarm_page: 0,
+        note_page: 0,
+        event: None,
+        settings_open: false,
     }));
 
     let weak = ui.as_weak();
@@ -260,6 +465,7 @@ fn main() -> Result<(), slint::PlatformError> {
             check_alerts(&ui, &mut app);
             sync_todos(&ui, &mut app);
             sync_alarms(&ui, &mut app);
+            sync_event(&ui, &mut app);
         }
     });
 
@@ -289,6 +495,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_todo_name("".into());
                 ui.set_todo_deadline("".into());
                 ui.set_show_error(false);
+                app.page = 0;
                 sync_todos(&ui, &mut app);
                 update_layout(&ui, &app);
                 true
@@ -311,21 +518,51 @@ fn main() -> Result<(), slint::PlatformError> {
         let time = ui.get_alarm_time();
         let repeat = app.repeat;
         let day = Day::from_index(app.day);
+        let date = ui.get_alarm_date();
         let now = Local::now();
-        match parser::parse_alarm(&name, &time, repeat, day, now) {
+        match parser::parse_alarm(&name, &time, repeat, day, date.as_str(), now) {
             Ok(mut item) => {
                 item.id = scheduler::new_id(now);
                 app.items.push(item);
                 persist(&app);
                 ui.set_alarm_name("".into());
                 ui.set_alarm_time("".into());
+                ui.set_alarm_date("".into());
                 ui.set_show_error(false);
+                app.page = 0;
                 sync_alarms(&ui, &mut app);
                 update_layout(&ui, &app);
                 true
             }
             Err(e) => {
                 show_message(&ui, alarm_error(e), false);
+                false
+            }
+        }
+    });
+
+    let weak = ui.as_weak();
+    let note_state = state.clone();
+    ui.on_submit_note(move || {
+        let Some(ui) = weak.upgrade() else {
+            return false;
+        };
+        let mut app = note_state.borrow_mut();
+        let now = Local::now();
+        match parser::parse_note(&ui.get_query(), now) {
+            Ok(mut item) => {
+                item.id = scheduler::new_id(now);
+                app.items.push(item);
+                persist(&app);
+                ui.set_query("".into());
+                ui.set_show_error(false);
+                app.page = 0;
+                sync_notes(&ui, &mut app);
+                update_layout(&ui, &app);
+                true
+            }
+            Err(e) => {
+                show_message(&ui, todo_error(e), false);
                 false
             }
         }
@@ -339,13 +576,14 @@ fn main() -> Result<(), slint::PlatformError> {
         };
         let mut app = temp_state.borrow_mut();
         if temp::add(&mut app.temps, &ui.get_query()) {
+            app.page = 0;
             sync_temps(&ui, &app);
             ui.set_query("".into());
             ui.set_show_error(false);
             update_layout(&ui, &app);
             true
         } else {
-            show_message(&ui, "Teks tidak boleh kosong", false);
+            show_message(&ui, "Text cannot be empty", false);
             false
         }
     });
@@ -356,7 +594,10 @@ fn main() -> Result<(), slint::PlatformError> {
         let Some(ui) = weak.upgrade() else { return };
         let mut app = mode_state.borrow_mut();
         app.mode = Mode::from_id(id);
+        app.page = 0;
+        app.detail = None;
         app.confirm = None;
+        ui.set_detail_on(false);
         ui.set_confirming(false);
         ui.set_mode_id(app.mode.id());
         clear_fields(&ui);
@@ -373,6 +614,7 @@ fn main() -> Result<(), slint::PlatformError> {
         app.repeat = match id {
             1 => Repeat::Daily,
             2 => Repeat::Weekly,
+            3 => Repeat::Custom,
             _ => Repeat::None,
         };
         if app.repeat == Repeat::Weekly && !was_weekly {
@@ -393,8 +635,37 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.set_clock_on(app.clock_on);
         if !app.clock_on {
             ui.set_clock_text("".into());
-            ui.set_clock_text_v("".into());
         }
+        update_layout(&ui, &app);
+    });
+
+    let weak = ui.as_weak();
+    let settings_state = state.clone();
+    ui.on_toggle_settings(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let mut app = settings_state.borrow_mut();
+        app.settings_open = !app.settings_open;
+        ui.set_settings_on(app.settings_open);
+    });
+
+    let weak = ui.as_weak();
+    let glow_state = state.clone();
+    ui.on_set_glow(move |glow| {
+        let Some(ui) = weak.upgrade() else { return };
+        let mut app = glow_state.borrow_mut();
+        app.settings.glow = glow.clamp(0, 12) as u8;
+        ui.set_glow(app.settings.glow as i32);
+        persist(&app);
+    });
+
+    let weak = ui.as_weak();
+    let gradient_state = state.clone();
+    ui.on_set_gradient(move |on| {
+        let Some(ui) = weak.upgrade() else { return };
+        let mut app = gradient_state.borrow_mut();
+        app.settings.gradient = on;
+        ui.set_gradient_on(on);
+        persist(&app);
     });
 
     let weak = ui.as_weak();
@@ -409,18 +680,103 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     let weak = ui.as_weak();
-    let alarm_click_state = state.clone();
-    ui.on_alarm_clicked(move |id| {
+    let row_state = state.clone();
+    ui.on_item_clicked(move |id| {
         let Some(ui) = weak.upgrade() else { return };
-        let mut app = alarm_click_state.borrow_mut();
-        let Some(item) = app.items.iter().find(|i| i.id == id.as_str()) else {
+        let mut app = row_state.borrow_mut();
+        open_detail(&ui, &mut app, id.as_str());
+    });
+
+    let weak = ui.as_weak();
+    let detail_edit_state = state.clone();
+    ui.on_detail_edited(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let mut app = detail_edit_state.borrow_mut();
+        let Some(id) = app.detail.clone() else { return };
+        let Some(idx) = app.items.iter().position(|i| i.id == id) else {
             return;
         };
-        let (item_id, item_text) = (item.id.clone(), item.text.clone());
-        app.confirm = Some(item_id);
-        ui.set_confirm_text(format!("Hapus alarm \"{}\"?", item_text).into());
+        let now = Local::now();
+        let item = &app.items[idx];
+        let result = match item.kind {
+            Kind::Todo => {
+                parser::edit_todo(item, &ui.get_todo_name(), &ui.get_todo_deadline(), now)
+            }
+            Kind::Alarm => {
+                parser::edit_alarm(item, &ui.get_alarm_name(), &ui.get_alarm_time(), now)
+            }
+            Kind::Note => return,
+        };
+        match result {
+            Ok(updated) => {
+                if updated != app.items[idx] {
+                    app.items[idx] = updated;
+                    persist(&app);
+                    sync_todos(&ui, &mut app);
+                    sync_alarms(&ui, &mut app);
+                    sync_event(&ui, &mut app);
+                }
+                if ui.get_show_error() {
+                    ui.set_show_error(false);
+                }
+            }
+            Err(e) => {
+                let msg = if app.items[idx].kind == Kind::Todo {
+                    todo_error(e)
+                } else {
+                    alarm_error(e)
+                };
+                show_message(&ui, msg, false);
+            }
+        }
+    });
+
+    let weak = ui.as_weak();
+    let detail_done_state = state.clone();
+    ui.on_detail_done(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let mut app = detail_done_state.borrow_mut();
+        let Some(id) = app.detail.clone() else { return };
+        close_detail(&ui, &mut app);
+        if let Some(idx) = app.items.iter().position(|i| i.id == id) {
+            scheduler::complete(&mut app.items[idx], Local::now());
+            persist(&app);
+            clamp_current_page(&mut app);
+            sync_todos(&ui, &mut app);
+            sync_alarms(&ui, &mut app);
+            sync_event(&ui, &mut app);
+        }
+        update_layout(&ui, &app);
+    });
+
+    let weak = ui.as_weak();
+    let detail_delete_state = state.clone();
+    ui.on_detail_delete(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let mut app = detail_delete_state.borrow_mut();
+        let Some(id) = app.detail.clone() else { return };
+        let Some(item) = app.items.iter().find(|i| i.id == id) else {
+            return;
+        };
+        let (kind, text) = (item.kind, item.text.clone());
+        let label = match kind {
+            Kind::Todo => "todo",
+            Kind::Alarm => "alarm",
+            Kind::Note => "note",
+        };
+        app.confirm = Some(id);
+        ui.set_confirm_text(format!("Delete {label} \"{text}\"?").into());
         ui.set_confirming(true);
         ui.set_show_error(false);
+        update_layout(&ui, &app);
+    });
+
+    let weak = ui.as_weak();
+    let detail_cancel_state = state.clone();
+    ui.on_detail_cancel(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let mut app = detail_cancel_state.borrow_mut();
+        close_detail(&ui, &mut app);
         update_layout(&ui, &app);
     });
 
@@ -435,23 +791,16 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(id) = pending {
                 app.items.retain(|i| i.id != id);
                 persist(&app);
+                if app.detail.as_deref() == Some(id.as_str()) {
+                    close_detail(&ui, &mut app);
+                }
+                clamp_current_page(&mut app);
+                sync_todos(&ui, &mut app);
                 sync_alarms(&ui, &mut app);
-                update_layout(&ui, &app);
+                sync_notes(&ui, &mut app);
+                sync_event(&ui, &mut app);
             }
         }
-    });
-
-    let weak = ui.as_weak();
-    let todo_state = state.clone();
-    ui.on_todo_done(move |id| {
-        let Some(ui) = weak.upgrade() else { return };
-        let mut app = todo_state.borrow_mut();
-        let Some(item) = app.items.iter_mut().find(|i| i.id == id.as_str()) else {
-            return;
-        };
-        scheduler::complete(item, Local::now());
-        persist(&app);
-        sync_todos(&ui, &mut app);
         update_layout(&ui, &app);
     });
 
@@ -462,12 +811,21 @@ fn main() -> Result<(), slint::PlatformError> {
         let Ok(index) = usize::try_from(index) else {
             return;
         };
-        let Some(text) = copy_state.borrow().temps.get(index).cloned() else {
+        let text = {
+            let app = copy_state.borrow();
+            let page = if app.mode == Mode::Clipboard {
+                layout::clamp_page(app.page, app.temps.len())
+            } else {
+                0
+            };
+            app.temps.get(page * layout::PAGE_SIZE + index).cloned()
+        };
+        let Some(text) = text else {
             return;
         };
         match arboard::Clipboard::new().and_then(|mut c| c.set_text(text)) {
-            Ok(()) => show_message(&ui, "Tersalin", true),
-            Err(_) => show_message(&ui, "Gagal menyalin", false),
+            Ok(()) => show_message(&ui, "Copied", true),
+            Err(_) => show_message(&ui, "Failed to copy", false),
         }
     });
 
@@ -494,6 +852,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let Some(idx) = app.active else { return };
         scheduler::complete(&mut app.items[idx], Local::now());
         persist(&app);
+        clamp_current_page(&mut app);
         sync_alarms(&ui, &mut app);
         sync_todos(&ui, &mut app);
         finish_alert(&ui, &mut app);
@@ -507,8 +866,25 @@ fn main() -> Result<(), slint::PlatformError> {
         let Some(idx) = app.active else { return };
         scheduler::snooze(&mut app.items[idx], Local::now());
         persist(&app);
+        clamp_current_page(&mut app);
         sync_alarms(&ui, &mut app);
         finish_alert(&ui, &mut app);
+    });
+
+    let weak = ui.as_weak();
+    let page_state = state.clone();
+    ui.on_page_step(move |delta| {
+        let Some(ui) = weak.upgrade() else { return };
+        let mut app = page_state.borrow_mut();
+        let n = current_len(&app);
+        app.page = layout::clamp_page(app.page, n);
+        let next = layout::clamp_page((app.page as i32 + delta).max(0) as usize, n);
+        if next == app.page {
+            return;
+        }
+        app.page = next;
+        sync_all(&ui, &mut app);
+        update_layout(&ui, &app);
     });
 
     let (initial_edge, initial_offset) = {
@@ -521,12 +897,18 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_edge_id(edge_id(initial_edge));
     ui.set_clock_on(false);
     ui.set_error_good(false);
+    {
+        let app = state.borrow();
+        ui.set_glow(app.settings.glow as i32);
+        ui.set_gradient_on(app.settings.gradient);
+    }
     sync_all(&ui, &mut state.borrow_mut());
     update_layout(&ui, &state.borrow());
     ui.show()?;
     platform::install_click_through(ui.window());
     platform::place_window(ui.window(), initial_edge, initial_offset);
     check_alerts(&ui, &mut state.borrow_mut());
+    sync_event(&ui, &mut state.borrow_mut());
 
     let weak = ui.as_weak();
     let hover_timer = slint::Timer::default();
@@ -540,7 +922,6 @@ fn main() -> Result<(), slint::PlatformError> {
             if app.clock_on && !app.hover.expanded {
                 let now = Local::now();
                 ui.set_clock_text(now.format("%H:%M:%S%.3f").to_string().into());
-                ui.set_clock_text_v(now.format("%H:%M\n%S%.3f").to_string().into());
             }
             if platform::is_dragging() {
                 return;
@@ -562,17 +943,23 @@ fn main() -> Result<(), slint::PlatformError> {
                 platform::set_expanded(false);
                 update_layout(&ui, &app);
             }
-            let inside = platform::cursor_in_pill(ui.window(), app.hover.expanded);
-            platform::set_passthrough(ui.window(), !inside);
+            let cursor_inside = platform::cursor_in_pill(ui.window(), app.hover.expanded);
+            platform::set_passthrough(ui.window(), !cursor_inside);
+            // Detail/konfirmasi mengecilkan kartu; jangan sampai keburu menutup karena kursor
+            // berada di luar kartu yang lebih kecil.
+            let inside = cursor_inside || app.detail.is_some() || app.confirm.is_some();
             if app.hover.update(inside, Instant::now()) {
                 if app.hover.expanded && app.active.is_none() {
                     app.mode = Mode::Todo;
                     app.repeat = Repeat::None;
+                    app.page = 0;
+                    app.detail = None;
                     app.confirm = None;
                     app.day = Local::now().weekday().num_days_from_monday() as usize;
                     ui.set_mode_id(Mode::Todo.id());
                     ui.set_repeat_id(0);
                     ui.set_day_idx(app.day as i32);
+                    ui.set_detail_on(false);
                     ui.set_confirming(false);
                     clear_fields(&ui);
                     sync_all(&ui, &mut app);

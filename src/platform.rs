@@ -24,7 +24,7 @@ fn edge_id(edge: Edge) -> i32 {
     }
 }
 
-/// Jendela selalu logis 460×320; kartu di dalamnya menempel ke tepi aktif.
+/// Jendela selalu logis 460×460; kartu di dalamnya menempel ke tepi aktif.
 pub fn place_window(window: &Window, edge: Edge, offset: i32) {
     SCALE.store(window.scale_factor().to_bits(), Ordering::Relaxed);
     #[cfg(windows)]
@@ -54,13 +54,7 @@ pub fn cursor_in_pill(window: &Window, expanded: bool) -> bool {
         use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
 
         let scale = window.scale_factor();
-        let (cw, ch) = card_size();
-        let (x, y, w, h) = layout::card_rect(
-            edge_from_id(EDGE_STATE.load(Ordering::Relaxed)),
-            expanded,
-            cw,
-            ch,
-        );
+        let (x, y, w, h) = current_rect(expanded);
         let hwnd = HWND.load(Ordering::Relaxed) as windows_sys::Win32::Foundation::HWND;
         let mut rc = RECT {
             left: 0,
@@ -91,10 +85,11 @@ pub fn cursor_in_pill(window: &Window, expanded: bool) -> bool {
 }
 
 /// Ukuran kartu melebar aktual (logis); dipakai hit-test dan deteksi kursor.
-pub fn update_shape(window: &Window, edge: Edge, expanded: bool, w: f32, h: f32) {
+pub fn update_shape(window: &Window, edge: Edge, wide: bool, expanded: bool, w: f32, h: f32) {
     CARD_W.store(w.to_bits(), Ordering::Relaxed);
     CARD_H.store(h.to_bits(), Ordering::Relaxed);
     EDGE_STATE.store(edge_id(edge), Ordering::Relaxed);
+    COMPACT_WIDE.store(wide, Ordering::Relaxed);
     EXPANDED_STATE.store(expanded, Ordering::Relaxed);
     SCALE.store(window.scale_factor().to_bits(), Ordering::Relaxed);
 }
@@ -104,12 +99,14 @@ pub fn set_expanded(expanded: bool) {
 }
 
 /// Toggle `WS_EX_TRANSPARENT`: kursor di luar bentuk → klik tembus ke jendela lain.
-/// Tidak memakai window region, jadi tidak ada area yang ter-clip/putih saat mengecil.
+/// Tanpa window region, jadi seluruh jendela tetap repaint dan tidak ada sisa area putih
+/// saat aplikasi fullscreen di belakangnya di-minimize.
 pub fn set_passthrough(window: &Window, passthrough: bool) {
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_TRANSPARENT,
+            GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, SWP_FRAMECHANGED,
+            SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_EX_TRANSPARENT,
         };
 
         let _ = window;
@@ -126,7 +123,19 @@ pub fn set_passthrough(window: &Window, passthrough: bool) {
         } else {
             style & !(WS_EX_TRANSPARENT as isize)
         };
-        unsafe { SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new_style) };
+        unsafe {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, new_style);
+            // Style baru langsung berlaku untuk hit-test klik berikutnya.
+            SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+        }
         PASSTHROUGH.store(passthrough, Ordering::Relaxed);
     }
     #[cfg(not(windows))]
@@ -151,7 +160,11 @@ pub fn install_click_through(window: &Window) {
     #[cfg(windows)]
     {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-        use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowLongPtrW, GWLP_WNDPROC};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GetWindowLongPtrW, SetLayeredWindowAttributes, SetWindowLongPtrW, ShowWindow,
+            GWLP_WNDPROC, GWL_EXSTYLE, LWA_ALPHA, SW_HIDE, SW_SHOWNOACTIVATE, WS_EX_APPWINDOW,
+            WS_EX_LAYERED, WS_EX_TOOLWINDOW,
+        };
 
         if INSTALLED.load(Ordering::Relaxed) {
             return;
@@ -173,6 +186,18 @@ pub fn install_click_through(window: &Window) {
             OLD_PROC.store(old, Ordering::Relaxed);
             HWND.store(hwnd as isize, Ordering::Relaxed);
             INSTALLED.store(true, Ordering::Relaxed);
+            // WS_EX_TRANSPARENT baru membuat klik tembus lintas-proses bila jendela layered.
+            unsafe {
+                let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+                let ex = (ex | WS_EX_LAYERED as isize | WS_EX_TOOLWINDOW as isize)
+                    & !(WS_EX_APPWINDOW as isize);
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
+                SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
+                // Ex-style toolwindow baru melepas tombol taskbar setelah jendela disembunyikan lagi.
+                ShowWindow(hwnd, SW_HIDE);
+                ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                add_tray_icon(hwnd);
+            }
         }
     }
     #[cfg(not(windows))]
@@ -188,6 +213,17 @@ fn card_size() -> (f32, f32) {
 }
 
 #[cfg(windows)]
+fn current_rect(expanded: bool) -> (f32, f32, f32, f32) {
+    let edge = edge_from_id(EDGE_STATE.load(Ordering::Relaxed));
+    let (w, h) = if expanded {
+        card_size()
+    } else {
+        layout::collapsed_size(COMPACT_WIDE.load(Ordering::Relaxed))
+    };
+    layout::card_rect(edge, w, h)
+}
+
+#[cfg(windows)]
 fn stored_scale() -> f32 {
     let s = f32::from_bits(SCALE.load(Ordering::Relaxed));
     if s > 0.0 {
@@ -197,8 +233,85 @@ fn stored_scale() -> f32 {
     }
 }
 
+const TRAY_MSG: u32 = 0x8000 + 1; // WM_APP + 1
+
+#[cfg(windows)]
+unsafe fn add_tray_icon(hwnd: windows_sys::Win32::Foundation::HWND) {
+    use windows_sys::Win32::UI::Shell::{
+        Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NOTIFYICONDATAW,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{LoadIconW, IDI_APPLICATION};
+
+    let mut nid = NOTIFYICONDATAW {
+        cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd,
+        uID: 1,
+        uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
+        uCallbackMessage: TRAY_MSG,
+        hIcon: LoadIconW(std::ptr::null_mut(), IDI_APPLICATION),
+        ..Default::default()
+    };
+    for (slot, unit) in nid
+        .szTip
+        .iter_mut()
+        .zip("Peeky - right-click to quit".encode_utf16())
+    {
+        *slot = unit;
+    }
+    Shell_NotifyIconW(NIM_ADD, &nid);
+}
+
+#[cfg(windows)]
+unsafe fn remove_tray_icon(hwnd: windows_sys::Win32::Foundation::HWND) {
+    use windows_sys::Win32::UI::Shell::{Shell_NotifyIconW, NIM_DELETE, NOTIFYICONDATAW};
+
+    let nid = NOTIFYICONDATAW {
+        cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd,
+        uID: 1,
+        ..Default::default()
+    };
+    Shell_NotifyIconW(NIM_DELETE, &nid);
+}
+
+#[cfg(windows)]
+unsafe fn show_tray_menu(hwnd: windows_sys::Win32::Foundation::HWND) {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, PostMessageW, PostQuitMessage,
+        SetForegroundWindow, TrackPopupMenu, MF_STRING, TPM_NONOTIFY, TPM_RETURNCMD,
+        TPM_RIGHTBUTTON, WM_NULL,
+    };
+
+    let menu = CreatePopupMenu();
+    if menu.is_null() {
+        return;
+    }
+    let label: Vec<u16> = "Quit Peeky\0".encode_utf16().collect();
+    AppendMenuW(menu, MF_STRING, 1, label.as_ptr());
+    let mut pt = POINT { x: 0, y: 0 };
+    GetCursorPos(&mut pt);
+    // Wajib foreground agar menu langsung tertutup saat klik di luar (kebiasaan tray Windows).
+    SetForegroundWindow(hwnd);
+    let cmd = TrackPopupMenu(
+        menu,
+        TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY,
+        pt.x,
+        pt.y,
+        0,
+        hwnd,
+        std::ptr::null(),
+    );
+    DestroyMenu(menu);
+    PostMessageW(hwnd, WM_NULL, 0, 0);
+    if cmd == 1 {
+        PostQuitMessage(0);
+    }
+}
+
 static HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 static EDGE_STATE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+static COMPACT_WIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static EXPANDED_STATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static CARD_W: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(420.0f32.to_bits());
 static CARD_H: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(192.0f32.to_bits());
@@ -231,8 +344,17 @@ unsafe extern "system" fn island_wnd_proc(
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CallWindowProcW, DefWindowProcW, GetCursorPos, GetWindowRect, SetWindowPos, HTCLIENT,
         HTTRANSPARENT, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, WM_ACTIVATE, WM_CAPTURECHANGED,
-        WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCHITTEST, WNDPROC,
+        WM_DESTROY, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCHITTEST,
+        WM_RBUTTONUP, WNDPROC,
     };
+
+    if msg == TRAY_MSG && (lparam & 0xFFFF) as u32 == WM_RBUTTONUP {
+        show_tray_menu(hwnd);
+        return 0;
+    }
+    if msg == WM_DESTROY {
+        remove_tray_icon(hwnd);
+    }
 
     if msg == WM_NCHITTEST {
         let mut pt = POINT {
@@ -241,13 +363,7 @@ unsafe extern "system" fn island_wnd_proc(
         };
         ScreenToClient(hwnd, &mut pt);
         let scale = stored_scale();
-        let (cw, ch) = card_size();
-        let (x, y, w, h) = layout::card_rect(
-            edge_from_id(EDGE_STATE.load(Ordering::Relaxed)),
-            EXPANDED_STATE.load(Ordering::Relaxed),
-            cw,
-            ch,
-        );
+        let (x, y, w, h) = current_rect(EXPANDED_STATE.load(Ordering::Relaxed));
         let left = x * scale;
         let top = y * scale;
         let px = pt.x as f32;
@@ -356,18 +472,19 @@ unsafe fn finish_drag(hwnd: windows_sys::Win32::Foundation::HWND, drag: DragStat
     let win_x = (drag.start_window.0 + cursor.x - drag.start_cursor.0) as f32;
     let win_y = (drag.start_window.1 + cursor.y - drag.start_cursor.1) as f32;
     let scale = stored_scale();
-    let (rx, ry, rw, rh) = layout::card_rect(
-        edge_from_id(EDGE_STATE.load(Ordering::Relaxed)),
-        false,
-        0.0,
-        0.0,
-    );
+    let (cw, ch) = layout::collapsed_size(COMPACT_WIDE.load(Ordering::Relaxed));
+    let (rx, ry, rw, rh) =
+        layout::card_rect(edge_from_id(EDGE_STATE.load(Ordering::Relaxed)), cw, ch);
     let cx = (win_x + (rx + rw / 2.0) * scale) / scale;
     let cy = (win_y + (ry + rh / 2.0) * scale) / scale;
     let sw = GetSystemMetrics(SM_CXSCREEN) as f32 / scale;
     let sh = GetSystemMetrics(SM_CYSCREEN) as f32 / scale;
     let edge = layout::snap_edge(cx, cy, sw, sh);
-    let offset = layout::snap_offset(edge, cx, cy, layout::COLLAPSED_LONG, sw, sh);
+    let extent = match edge {
+        Edge::Top | Edge::Bottom => cw,
+        Edge::Left | Edge::Right => ch,
+    };
+    let offset = layout::snap_offset(edge, cx, cy, extent, sw, sh);
     let (ox, oy) = layout::window_origin(edge, offset as f32, sw, sh);
     SetWindowPos(
         hwnd,

@@ -4,6 +4,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::parser::{Item, Kind, Repeat};
 
 pub const SNOOZE_MINUTES: i64 = 5;
+pub const ALARM_LEAD_MINUTES: i64 = 10;
+pub const TODO_FIRST_LEAD_MINUTES: i64 = 60;
+pub const TODO_FIRST_SHOW_MINUTES: i64 = 5;
+pub const TODO_SECOND_LEAD_MINUTES: i64 = 10;
 
 /// Alarm belum selesai yang sudah jatuh tempo, urut `due_at` terlama dulu.
 pub fn due(items: &[Item], now: DateTime<Local>) -> Vec<&Item> {
@@ -13,6 +17,34 @@ pub fn due(items: &[Item], now: DateTime<Local>) -> Vec<&Item> {
         .collect();
     out.sort_by_key(|i| i.due_at);
     out
+}
+
+/// Item `!done` yang sedang masuk jendela pengingat dini di pil ringkas.
+///
+/// Alarm: 10 menit sebelum `due_at`. To-do: 60–55 menit sebelum deadline, lalu 10 menit
+/// sebelum deadline sampai deadline tiba. Yang `due_at`-nya terdekat menang; seri memakai
+/// urutan daftar.
+pub fn near(items: &[Item], now: DateTime<Local>) -> Option<&Item> {
+    items
+        .iter()
+        .filter(|i| !i.done && in_near_window(i.kind, i.due_at, now))
+        .min_by_key(|i| i.due_at)
+}
+
+fn in_near_window(kind: Kind, due_at: DateTime<Local>, now: DateTime<Local>) -> bool {
+    if now >= due_at {
+        return false;
+    }
+    let before = due_at - now;
+    match kind {
+        Kind::Alarm => before <= Duration::minutes(ALARM_LEAD_MINUTES),
+        Kind::Todo => {
+            (before > Duration::minutes(TODO_FIRST_LEAD_MINUTES - TODO_FIRST_SHOW_MINUTES)
+                && before <= Duration::minutes(TODO_FIRST_LEAD_MINUTES))
+                || before <= Duration::minutes(TODO_SECOND_LEAD_MINUTES)
+        }
+        Kind::Note => false,
+    }
 }
 
 /// Tunda: jadwalkan ulang dari waktu tombol diklik.
@@ -87,18 +119,24 @@ mod tests {
             done,
             repeat: Repeat::None,
             repeat_at: None,
+            created_at: None,
         }
     }
 
     fn todo(id: &str, due_at: DateTime<Local>) -> Item {
+        todo_named(id, due_at, false)
+    }
+
+    fn todo_named(id: &str, due_at: DateTime<Local>, done: bool) -> Item {
         Item {
             id: id.into(),
             kind: Kind::Todo,
             text: "tugas".into(),
             due_at,
-            done: false,
+            done,
             repeat: Repeat::None,
             repeat_at: None,
+            created_at: None,
         }
     }
 
@@ -257,6 +295,76 @@ mod tests {
         complete(&mut item, at(2026, 12, 30, 10, 0, 0));
         assert!(item.done);
         assert_eq!(item.due_at, at(2026, 12, 30, 9, 0, 0));
+    }
+
+    #[test]
+    fn near_is_empty_without_items() {
+        assert!(near(&[], at(2026, 12, 30, 10, 0, 0)).is_none());
+    }
+
+    #[test]
+    fn alarm_is_near_from_ten_minutes_before_until_due() {
+        let now = at(2026, 12, 30, 10, 0, 0);
+        let check = |due_at| {
+            let item = alarm("a", "x", due_at, false);
+            near(&[item], now).is_some()
+        };
+        assert!(!check(at(2026, 12, 30, 10, 10, 1)));
+        assert!(check(at(2026, 12, 30, 10, 10, 0)));
+        assert!(check(at(2026, 12, 30, 10, 0, 1)));
+        assert!(!check(at(2026, 12, 30, 10, 0, 0)));
+        assert!(!check(at(2026, 12, 30, 9, 59, 0)));
+    }
+
+    #[test]
+    fn todo_is_near_one_hour_then_five_minute_gap_then_ten_minutes() {
+        let now = at(2026, 12, 30, 10, 0, 0);
+        let check = |due_at| {
+            let item = todo("t", due_at);
+            near(&[item], now).is_some()
+        };
+        assert!(!check(at(2026, 12, 30, 11, 0, 1)));
+        assert!(check(at(2026, 12, 30, 11, 0, 0)));
+        assert!(check(at(2026, 12, 30, 10, 55, 1)));
+        assert!(!check(at(2026, 12, 30, 10, 55, 0)));
+        assert!(!check(at(2026, 12, 30, 10, 10, 1)));
+        assert!(check(at(2026, 12, 30, 10, 10, 0)));
+        assert!(check(at(2026, 12, 30, 10, 0, 1)));
+        assert!(!check(at(2026, 12, 30, 10, 0, 0)));
+        assert!(!check(at(2026, 12, 30, 9, 59, 0)));
+    }
+
+    #[test]
+    fn near_skips_done_and_picks_earliest_due() {
+        let now = at(2026, 12, 30, 10, 0, 0);
+        let items = vec![
+            alarm("done", "selesai", at(2026, 12, 30, 10, 1, 0), true),
+            todo_named("done-todo", at(2026, 12, 30, 10, 2, 0), true),
+            alarm("late", "lebih dekat", at(2026, 12, 30, 10, 5, 0), false),
+            todo("far", at(2026, 12, 30, 10, 30, 0)),
+            alarm("mid", "tengah", at(2026, 12, 30, 10, 8, 0), false),
+        ];
+        let picked = near(&items, now).map(|i| i.id.as_str());
+        assert_eq!(picked, Some("late"));
+    }
+
+    #[test]
+    fn near_tie_keeps_list_order() {
+        let now = at(2026, 12, 30, 10, 0, 0);
+        let due = at(2026, 12, 30, 10, 5, 0);
+        let items = vec![
+            todo_named("first-todo", due, false),
+            alarm("second-alarm", "x", due, false),
+        ];
+        assert_eq!(near(&items, now).map(|i| i.id.as_str()), Some("first-todo"));
+    }
+
+    #[test]
+    fn snoozed_alarm_is_near_again() {
+        let now = at(2026, 12, 30, 10, 0, 0);
+        let mut item = alarm("a", "x", at(2026, 12, 30, 9, 55, 0), false);
+        snooze(&mut item, now);
+        assert_eq!(near(&[item], now).map(|i| i.id.as_str()), Some("a"));
     }
 
     #[test]
