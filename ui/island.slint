@@ -1,0 +1,744 @@
+struct TodoRow {
+    id: string,
+    text: string,
+    due: string,
+    overdue: bool,
+}
+
+struct AlarmRow {
+    id: string,
+    text: string,
+    detail: string,
+}
+
+struct TempRow {
+    text: string,
+}
+
+component Chip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> clickable: false;
+    callback clicked();
+
+    width: 100px;
+    height: 32px;
+    border-radius: 16px;
+    background: root.active ? #2563eb : #1b1f27;
+
+    Text {
+        text: root.label;
+        color: #f2f4f8;
+        font-size: 13px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    if root.clickable : TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component SmallChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 26px;
+    border-radius: 13px;
+    background: root.active ? #2563eb : #1b1f27;
+
+    Text {
+        text: root.label;
+        color: #f2f4f8;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component DayChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    width: 34px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.active ? #2563eb : #1b1f27;
+
+    Text {
+        text: root.label;
+        color: #f2f4f8;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component Field inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    callback accepted() -> bool;
+    callback edited();
+    callback cancelled();
+    callback focus-changed(bool);
+
+    height: 32px;
+    border-radius: 16px;
+    background: #1b1f27;
+
+    Text {
+        x: 14px;
+        y: 0;
+        width: parent.width - 28px;
+        height: 100%;
+        text: root.placeholder;
+        color: #6b7280;
+        font-size: 13px;
+        vertical-alignment: center;
+        visible: root.text == "";
+        overflow: elide;
+    }
+
+    input := TextInput {
+        x: 14px;
+        y: 0;
+        width: parent.width - 28px;
+        height: 100%;
+        text <=> root.text;
+        color: #f2f4f8;
+        font-size: 13px;
+        vertical-alignment: center;
+
+        changed has-focus => {
+            root.focus-changed(self.has-focus);
+        }
+
+        changed text => {
+            root.edited();
+        }
+
+        key-pressed(event) => {
+            if (event.text == Key.Return) {
+                if (root.accepted()) {
+                    self.clear-focus();
+                }
+                return accept;
+            }
+            if (event.text == Key.Escape) {
+                root.cancelled();
+                self.clear-focus();
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
+
+export component IslandWindow inherits Window {
+    in property <int> mode-id: 0;
+    in property <int> edge-id: 0;
+    in property <int> repeat-id: 0;
+    in property <int> day-idx: 0;
+    in property <bool> confirming;
+    in property <string> confirm-text;
+    in property <length> card-w: 420px;
+    in property <length> card-h: 192px;
+    in property <bool> expanded;
+    in property <bool> show-error;
+    in property <bool> alerting;
+    in property <string> alert-text;
+    in property <string> error-text;
+    in property <bool> error-good;
+    in property <[TodoRow]> todos;
+    in property <[AlarmRow]> alarms;
+    in property <[TempRow]> temps;
+    in-out property <string> query;
+    in-out property <string> todo-name;
+    in-out property <string> todo-deadline;
+    in-out property <string> alarm-name;
+    in-out property <string> alarm-time;
+    callback tick();
+    callback input-focus(bool);
+    callback submit-temp() -> bool;
+    callback submit-todo() -> bool;
+    callback submit-alarm() -> bool;
+    callback dismiss();
+    callback typed();
+    callback alert-done();
+    callback alert-snooze();
+    callback todo-done(string);
+    callback copy-temp(int);
+    callback select-mode(int);
+    callback set-repeat(int);
+    callback pick-day(int);
+    callback alarm-clicked(string);
+    callback confirm-delete(bool);
+
+    width: 460px;
+    height: 320px;
+    background: transparent;
+    no-frame: true;
+    always-on-top: true;
+    title: "Island PC";
+
+    property <bool> weekly: root.repeat-id == 2;
+    property <int> rows: root.mode-id == 0 ? root.todos.length : root.mode-id == 1 ? root.alarms.length : root.temps.length;
+    property <length> list-h: root.rows == 0 ? 30px : min(root.rows, 3) * 30px;
+    property <length> list-y: root.mode-id == 0 ? 152px : root.mode-id == 1 ? (root.weekly ? 210px : 180px) : 116px;
+    property <length> error-y: root.mode-id == 0 ? 132px : root.mode-id == 1 ? (root.weekly ? 190px : 160px) : 94px;
+    property <bool> form-visible: root.expanded && !root.alerting;
+
+    Timer {
+        interval: 1s;
+        running: true;
+        triggered => { root.tick(); }
+    }
+
+    Rectangle {
+        x: root.edge-id == 2 ? 0px : root.edge-id == 3 ? parent.width - self.width : (parent.width - self.width) / 2;
+        y: root.edge-id == 0 ? 0px : root.edge-id == 1 ? parent.height - self.height : (parent.height - self.height) / 2;
+        width: root.expanded ? root.card-w : (root.edge-id <= 1 ? 220px : 44px);
+        height: root.expanded ? root.card-h : (root.edge-id <= 1 ? 44px : 220px);
+        border-top-left-radius: (root.edge-id == 0 || root.edge-id == 2) ? 0px : (root.expanded ? 26px : 22px);
+        border-top-right-radius: (root.edge-id == 0 || root.edge-id == 3) ? 0px : (root.expanded ? 26px : 22px);
+        border-bottom-left-radius: (root.edge-id == 1 || root.edge-id == 2) ? 0px : (root.expanded ? 26px : 22px);
+        border-bottom-right-radius: (root.edge-id == 1 || root.edge-id == 3) ? 0px : (root.expanded ? 26px : 22px);
+        background: #0e1014;
+
+        animate width, height, border-top-left-radius, border-top-right-radius, border-bottom-left-radius, border-bottom-right-radius {
+            duration: 200ms;
+            easing: ease-in-out;
+        }
+
+        HorizontalLayout {
+            x: 0;
+            y: 14px;
+            width: 100%;
+            height: 32px;
+            alignment: center;
+            spacing: 10px;
+            opacity: root.form-visible ? 1 : 0;
+
+            Chip {
+                label: "Alarm";
+                active: root.mode-id == 1;
+                clickable: true;
+                clicked => { root.select-mode(1); }
+            }
+            Chip {
+                label: "To-do";
+                active: root.mode-id == 0;
+                clickable: true;
+                clicked => { root.select-mode(0); }
+            }
+            Chip {
+                label: "Clipboard";
+                active: root.mode-id == 2;
+                clickable: true;
+                clicked => { root.select-mode(2); }
+            }
+        }
+
+        // To-do
+        if root.form-visible && root.mode-id == 0 : Rectangle {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+
+            Field {
+                x: 20px;
+                y: 56px;
+                width: parent.width - 40px;
+                text <=> root.todo-name;
+                placeholder: "Nama tugas...";
+                accepted() => root.submit-todo();
+                edited() => { if (root.show-error) { root.typed(); } }
+                cancelled() => { root.dismiss(); }
+                focus-changed(f) => { root.input-focus(f); }
+            }
+
+            Field {
+                x: 20px;
+                y: 94px;
+                width: parent.width - 116px;
+                text <=> root.todo-deadline;
+                placeholder: "Deadline (DD/MM HH:MM)";
+                accepted() => root.submit-todo();
+                edited() => { if (root.show-error) { root.typed(); } }
+                cancelled() => { root.dismiss(); }
+                focus-changed(f) => { root.input-focus(f); }
+            }
+
+            Rectangle {
+                x: parent.width - 88px;
+                y: 94px;
+                width: 68px;
+                height: 32px;
+                border-radius: 16px;
+                background: save-touch.pressed ? #1d4ed8 : #2563eb;
+
+                Text {
+                    text: "Simpan";
+                    color: #ffffff;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                save-touch := TouchArea {
+                    clicked => { root.submit-todo(); }
+                }
+            }
+        }
+
+        // Alarm
+        if root.form-visible && root.mode-id == 1 : Rectangle {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+
+            Field {
+                x: 20px;
+                y: 56px;
+                width: parent.width - 40px;
+                text <=> root.alarm-name;
+                placeholder: "Nama alarm...";
+                accepted() => root.submit-alarm();
+                edited() => { if (root.show-error) { root.typed(); } }
+                cancelled() => { root.dismiss(); }
+                focus-changed(f) => { root.input-focus(f); }
+            }
+
+            Field {
+                x: 20px;
+                y: 94px;
+                width: parent.width - 116px;
+                text <=> root.alarm-time;
+                placeholder: "Jam (HH:MM atau 25m)";
+                accepted() => root.submit-alarm();
+                edited() => { if (root.show-error) { root.typed(); } }
+                cancelled() => { root.dismiss(); }
+                focus-changed(f) => { root.input-focus(f); }
+            }
+
+            Rectangle {
+                x: parent.width - 88px;
+                y: 94px;
+                width: 68px;
+                height: 32px;
+                border-radius: 16px;
+                background: set-touch.pressed ? #1d4ed8 : #2563eb;
+
+                Text {
+                    text: "Atur";
+                    color: #ffffff;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                set-touch := TouchArea {
+                    clicked => { root.submit-alarm(); }
+                }
+            }
+
+            HorizontalLayout {
+                x: 20px;
+                y: 132px;
+                width: 216px;
+                height: 26px;
+                spacing: 6px;
+
+                SmallChip {
+                    width: 66px;
+                    label: "Sekali";
+                    active: root.repeat-id == 0;
+                    clicked => { root.set-repeat(0); }
+                }
+                SmallChip {
+                    width: 66px;
+                    label: "Harian";
+                    active: root.repeat-id == 1;
+                    clicked => { root.set-repeat(1); }
+                }
+                SmallChip {
+                    width: 72px;
+                    label: "Mingguan";
+                    active: root.repeat-id == 2;
+                    clicked => { root.set-repeat(2); }
+                }
+            }
+
+            if root.weekly : HorizontalLayout {
+                x: 20px;
+                y: 162px;
+                width: 262px;
+                height: 24px;
+                spacing: 4px;
+
+                DayChip { label: "Sen"; active: root.day-idx == 0; clicked => { root.pick-day(0); } }
+                DayChip { label: "Sel"; active: root.day-idx == 1; clicked => { root.pick-day(1); } }
+                DayChip { label: "Rab"; active: root.day-idx == 2; clicked => { root.pick-day(2); } }
+                DayChip { label: "Kam"; active: root.day-idx == 3; clicked => { root.pick-day(3); } }
+                DayChip { label: "Jum"; active: root.day-idx == 4; clicked => { root.pick-day(4); } }
+                DayChip { label: "Sab"; active: root.day-idx == 5; clicked => { root.pick-day(5); } }
+                DayChip { label: "Min"; active: root.day-idx == 6; clicked => { root.pick-day(6); } }
+            }
+        }
+
+        // Clipboard
+        if root.form-visible && root.mode-id == 2 : Rectangle {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+
+            Field {
+                x: 20px;
+                y: 56px;
+                width: parent.width - 40px;
+                text <=> root.query;
+                placeholder: "Teks sementara...";
+                accepted() => root.submit-temp();
+                edited() => { if (root.show-error) { root.typed(); } }
+                cancelled() => { root.dismiss(); }
+                focus-changed(f) => { root.input-focus(f); }
+            }
+        }
+
+        Text {
+            x: 20px;
+            y: root.error-y;
+            width: parent.width - 40px;
+            height: 16px;
+            text: root.error-text;
+            color: root.error-good ? #34d399 : #f87171;
+            font-size: 11px;
+            horizontal-alignment: left;
+            vertical-alignment: center;
+            opacity: root.show-error && root.form-visible ? 1 : 0;
+
+            animate opacity {
+                duration: 120ms;
+            }
+        }
+
+        // Daftar To-do
+        if root.form-visible && root.mode-id == 0 : Rectangle {
+            x: 20px;
+            y: root.list-y;
+            width: parent.width - 40px;
+            height: root.list-h;
+
+            Text {
+                visible: root.todos.length == 0;
+                width: 100%;
+                height: 100%;
+                text: "Belum ada apa-apa";
+                color: #6b7280;
+                font-size: 13px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            Flickable {
+                width: 100%;
+                height: 100%;
+                content-width: self.width;
+                content-height: root.todos.length * 30px;
+
+                for row[i] in root.todos : Rectangle {
+                    y: i * 30px;
+                    width: 100%;
+                    height: 28px;
+                    border-radius: 10px;
+                    background: row-touch.pressed ? #11141a : #1b1f27;
+
+                    Text {
+                        x: 10px;
+                        y: 0;
+                        width: parent.width - 96px;
+                        height: 100%;
+                        text: row.text;
+                        color: #f2f4f8;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        x: parent.width - 86px;
+                        y: 0;
+                        width: 76px;
+                        height: 100%;
+                        text: row.due;
+                        color: row.overdue ? #f87171 : #9ca3af;
+                        font-size: 12px;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+
+                    row-touch := TouchArea {
+                        clicked => { root.todo-done(row.id); }
+                    }
+                }
+            }
+        }
+
+        // Daftar Alarm
+        if root.form-visible && root.mode-id == 1 : Rectangle {
+            x: 20px;
+            y: root.list-y;
+            width: parent.width - 40px;
+            height: root.list-h;
+
+            Text {
+                visible: root.alarms.length == 0;
+                width: 100%;
+                height: 100%;
+                text: "Belum ada alarm";
+                color: #6b7280;
+                font-size: 13px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            Flickable {
+                width: 100%;
+                height: 100%;
+                content-width: self.width;
+                content-height: root.alarms.length * 30px;
+
+                for row[i] in root.alarms : Rectangle {
+                    y: i * 30px;
+                    width: 100%;
+                    height: 28px;
+                    border-radius: 10px;
+                    background: alarm-touch.pressed ? #11141a : #1b1f27;
+
+                    Text {
+                        x: 10px;
+                        y: 0;
+                        width: parent.width - 126px;
+                        height: 100%;
+                        text: row.text;
+                        color: #f2f4f8;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        x: parent.width - 116px;
+                        y: 0;
+                        width: 106px;
+                        height: 100%;
+                        text: row.detail;
+                        color: #9ca3af;
+                        font-size: 12px;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+
+                    alarm-touch := TouchArea {
+                        clicked => { root.alarm-clicked(row.id); }
+                    }
+                }
+            }
+        }
+
+        // Daftar Clipboard
+        if root.form-visible && root.mode-id == 2 : Rectangle {
+            x: 20px;
+            y: root.list-y;
+            width: parent.width - 40px;
+            height: root.list-h;
+
+            Text {
+                visible: root.temps.length == 0;
+                width: 100%;
+                height: 100%;
+                text: "Belum ada teks sementara";
+                color: #6b7280;
+                font-size: 13px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            Flickable {
+                width: 100%;
+                height: 100%;
+                content-width: self.width;
+                content-height: root.temps.length * 30px;
+
+                for row[i] in root.temps : Rectangle {
+                    y: i * 30px;
+                    width: 100%;
+                    height: 28px;
+                    border-radius: 10px;
+                    background: temp-touch.pressed ? #11141a : #1b1f27;
+
+                    Text {
+                        x: 10px;
+                        y: 0;
+                        width: parent.width - 20px;
+                        height: 100%;
+                        text: row.text;
+                        color: #f2f4f8;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    temp-touch := TouchArea {
+                        clicked => { root.copy-temp(i); }
+                    }
+                }
+            }
+        }
+
+        // Konfirmasi hapus alarm
+        if root.confirming && root.form-visible : Rectangle {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+            background: #0e1014;
+
+            confirm-block := TouchArea {}
+
+            Text {
+                x: 24px;
+                y: 62px;
+                width: parent.width - 48px;
+                height: 48px;
+                text: root.confirm-text;
+                color: #f2f4f8;
+                font-size: 13px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                overflow: elide;
+            }
+
+            Rectangle {
+                x: 24px;
+                y: 124px;
+                width: parent.width / 2 - 32px;
+                height: 34px;
+                border-radius: 17px;
+                background: yes-touch.pressed ? #dc2626 : #ef4444;
+
+                Text {
+                    text: "Ya";
+                    color: #ffffff;
+                    font-size: 13px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                yes-touch := TouchArea {
+                    clicked => { root.confirm-delete(true); }
+                }
+            }
+
+            Rectangle {
+                x: parent.width / 2 + 8px;
+                y: 124px;
+                width: parent.width / 2 - 32px;
+                height: 34px;
+                border-radius: 17px;
+                background: no-touch.pressed ? #11141a : #1b1f27;
+
+                Text {
+                    text: "Tidak";
+                    color: #f2f4f8;
+                    font-size: 13px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                no-touch := TouchArea {
+                    clicked => { root.confirm-delete(false); }
+                }
+            }
+        }
+
+        // Alert alarm
+        if root.alerting : Rectangle {
+            x: 0;
+            y: 0;
+            width: 100%;
+            height: 100%;
+
+            alert-block := TouchArea {}
+
+            Text {
+                x: 24px;
+                y: 14px;
+                width: parent.width - 48px;
+                height: 56px;
+                text: root.alert-text;
+                color: #f2f4f8;
+                font-size: 13px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+
+            Rectangle {
+                x: 24px;
+                y: 84px;
+                width: 180px;
+                height: 34px;
+                border-radius: 17px;
+                background: touch-done.pressed ? #dc2626 : #ef4444;
+
+                Text {
+                    text: "Selesai";
+                    color: #ffffff;
+                    font-size: 13px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                touch-done := TouchArea {
+                    clicked => { root.alert-done(); }
+                }
+            }
+
+            Rectangle {
+                x: 216px;
+                y: 84px;
+                width: 180px;
+                height: 34px;
+                border-radius: 17px;
+                background: touch-snooze.pressed ? #11141a : #1b1f27;
+
+                Text {
+                    text: "Tunda 5 menit";
+                    color: #f2f4f8;
+                    font-size: 13px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                touch-snooze := TouchArea {
+                    clicked => { root.alert-snooze(); }
+                }
+            }
+        }
+    }
+}
