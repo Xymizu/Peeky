@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 use slint::{PhysicalPosition, Window};
 
 use crate::layout;
-use crate::store::Edge;
+use crate::store::{self, Edge};
 
 /// Tepi aktif (0 atas, 1 bawah, 2 kiri, 3 kanan) untuk hit-test & deteksi kursor.
 fn edge_from_id(id: i32) -> Edge {
@@ -24,7 +24,7 @@ fn edge_id(edge: Edge) -> i32 {
     }
 }
 
-/// Jendela selalu logis 460×460; kartu di dalamnya menempel ke tepi aktif.
+/// Jendela selalu logis 640×460; kartu di dalamnya menempel ke tepi aktif.
 pub fn place_window(window: &Window, edge: Edge, offset: i32) {
     SCALE.store(window.scale_factor().to_bits(), Ordering::Relaxed);
     #[cfg(windows)]
@@ -254,7 +254,7 @@ unsafe fn add_tray_icon(hwnd: windows_sys::Win32::Foundation::HWND) {
     for (slot, unit) in nid
         .szTip
         .iter_mut()
-        .zip("Peeky - right-click to quit".encode_utf16())
+        .zip("Peeky - right-click for menu".encode_utf16())
     {
         *slot = unit;
     }
@@ -275,20 +275,81 @@ unsafe fn remove_tray_icon(hwnd: windows_sys::Win32::Foundation::HWND) {
 }
 
 #[cfg(windows)]
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[cfg(windows)]
+unsafe fn append_item(
+    menu: windows_sys::Win32::UI::WindowsAndMessaging::HMENU,
+    id: usize,
+    label: &str,
+    checked: bool,
+) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{AppendMenuW, MF_CHECKED, MF_STRING};
+
+    let text = wide(label);
+    let flags = MF_STRING | if checked { MF_CHECKED } else { 0 };
+    AppendMenuW(menu, flags, id, text.as_ptr());
+}
+
+#[cfg(windows)]
+unsafe fn append_submenu(
+    menu: windows_sys::Win32::UI::WindowsAndMessaging::HMENU,
+    label: &str,
+    sub: windows_sys::Win32::UI::WindowsAndMessaging::HMENU,
+) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{AppendMenuW, MF_POPUP};
+
+    let text = wide(label);
+    AppendMenuW(menu, MF_POPUP, sub as usize, text.as_ptr());
+}
+
+#[cfg(windows)]
 unsafe fn show_tray_menu(hwnd: windows_sys::Win32::Foundation::HWND) {
     use windows_sys::Win32::Foundation::POINT;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, PostMessageW, PostQuitMessage,
-        SetForegroundWindow, TrackPopupMenu, MF_STRING, TPM_NONOTIFY, TPM_RETURNCMD,
-        TPM_RIGHTBUTTON, WM_NULL,
+        AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, PostMessageW, SetForegroundWindow,
+        TrackPopupMenu, MF_SEPARATOR, MF_STRING, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
+        WM_NULL,
     };
 
     let menu = CreatePopupMenu();
     if menu.is_null() {
         return;
     }
-    let label: Vec<u16> = "Quit Peeky\0".encode_utf16().collect();
-    AppendMenuW(menu, MF_STRING, 1, label.as_ptr());
+    let glow_menu = CreatePopupMenu();
+    if !glow_menu.is_null() {
+        let current = CURRENT_GLOW.load(Ordering::Relaxed);
+        for (i, step) in store::GLOW_STEPS.iter().enumerate() {
+            let label = if *step == 0 {
+                "Off".to_string()
+            } else {
+                format!("{step} px")
+            };
+            append_item(glow_menu, 10 + i, &label, current == *step);
+        }
+        append_submenu(menu, "Glow", glow_menu);
+    }
+    let accent_menu = CreatePopupMenu();
+    if !accent_menu.is_null() {
+        let current = CURRENT_ACCENT.load(Ordering::Relaxed);
+        for (i, (name, _)) in store::ACCENT_PRESETS.iter().enumerate() {
+            append_item(accent_menu, 20 + i, name, current == i);
+        }
+        append_submenu(menu, "Accent", accent_menu);
+    }
+    let glow_color_menu = CreatePopupMenu();
+    if !glow_color_menu.is_null() {
+        let current = CURRENT_GLOW_COLOR.load(Ordering::Relaxed);
+        for (i, (name, _)) in store::GLOW_PRESETS.iter().enumerate() {
+            append_item(glow_color_menu, 30 + i, name, current == i);
+        }
+        append_submenu(menu, "Glow color", glow_color_menu);
+    }
+    AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
+    let quit = wide("Quit Peeky");
+    AppendMenuW(menu, MF_STRING, 1, quit.as_ptr());
     let mut pt = POINT { x: 0, y: 0 };
     GetCursorPos(&mut pt);
     // Wajib foreground agar menu langsung tertutup saat klik di luar (kebiasaan tray Windows).
@@ -304,16 +365,67 @@ unsafe fn show_tray_menu(hwnd: windows_sys::Win32::Foundation::HWND) {
     );
     DestroyMenu(menu);
     PostMessageW(hwnd, WM_NULL, 0, 0);
-    if cmd == 1 {
-        PostQuitMessage(0);
+    let cmd = cmd as usize;
+    let change = if cmd == 1 {
+        // PostQuitMessage tidak menghentikan event loop Slint; timer utama yang keluar.
+        QUIT_REQUESTED.store(true, Ordering::Relaxed);
+        None
+    } else if (10..10 + store::GLOW_STEPS.len()).contains(&cmd) {
+        Some(SettingChange::Glow(store::GLOW_STEPS[cmd - 10]))
+    } else if (20..20 + store::ACCENT_PRESETS.len()).contains(&cmd) {
+        Some(SettingChange::Accent(cmd - 20))
+    } else if (30..30 + store::GLOW_PRESETS.len()).contains(&cmd) {
+        Some(SettingChange::GlowColor(cmd - 30))
+    } else {
+        None
+    };
+    if let Some(change) = change {
+        if let Ok(mut pending) = PENDING_SETTING.lock() {
+            *pending = Some(change);
+        }
     }
+}
+
+/// Perubahan pengaturan yang dipilih dari submenu tray.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingChange {
+    Glow(u8),
+    Accent(usize),
+    GlowColor(usize),
+}
+
+pub fn take_setting_change() -> Option<SettingChange> {
+    PENDING_SETTING.lock().ok().and_then(|mut p| p.take())
+}
+
+/// Sinkronkan centang submenu tray dengan pengaturan aktif.
+pub fn update_tray_settings(glow: u8, accent: &str, glow_color: &str) {
+    CURRENT_GLOW.store(glow, Ordering::Relaxed);
+    CURRENT_ACCENT.store(
+        store::ACCENT_PRESETS
+            .iter()
+            .position(|(_, h)| *h == accent)
+            .unwrap_or(usize::MAX),
+        Ordering::Relaxed,
+    );
+    CURRENT_GLOW_COLOR.store(
+        store::GLOW_PRESETS
+            .iter()
+            .position(|(_, h)| *h == glow_color)
+            .unwrap_or(usize::MAX),
+        Ordering::Relaxed,
+    );
+}
+
+pub fn take_quit_request() -> bool {
+    QUIT_REQUESTED.swap(false, Ordering::Relaxed)
 }
 
 static HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 static EDGE_STATE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 static COMPACT_WIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static EXPANDED_STATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-static CARD_W: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(420.0f32.to_bits());
+static CARD_W: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(580.0f32.to_bits());
 static CARD_H: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(192.0f32.to_bits());
 static SCALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1.0f32.to_bits());
 static OLD_PROC: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
@@ -321,6 +433,11 @@ static INSTALLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool:
 static DRAGGING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static PASSTHROUGH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static PENDING_CLOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static QUIT_REQUESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static CURRENT_GLOW: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(6);
+static CURRENT_ACCENT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static CURRENT_GLOW_COLOR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static PENDING_SETTING: std::sync::Mutex<Option<SettingChange>> = std::sync::Mutex::new(None);
 static DRAG: std::sync::Mutex<Option<DragState>> = std::sync::Mutex::new(None);
 static PENDING_DRAG: std::sync::Mutex<Option<(Edge, i32)>> = std::sync::Mutex::new(None);
 

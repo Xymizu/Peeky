@@ -20,11 +20,17 @@ struct NoteRow {
     text: string,
 }
 
+export global Theme {
+    in property <color> accent: #2563eb;
+    in property <color> accent-light: #60a5fa;
+    in property <color> glow: #60a5fad9;
+}
+
 // Ikon vector bawaan: 0 to-do, 1 alarm, 2 clipboard, 3 clock, 4 once, 5 everyday,
-// 6 weekly, 7 custom, 8 check, 9 close, 10 trash, 11 gear.
+// 6 weekly, 7 custom, 8 check, 9 close, 10 trash, 11 gear, 12 note.
 component KindIcon inherits Rectangle {
     in property <int> kind: 0;
-    in property <color> tint: #60a5fa;
+    in property <color> tint: Theme.accent-light;
     background: transparent;
 
     if root.kind == 0 : Path {
@@ -99,12 +105,18 @@ component KindIcon inherits Rectangle {
         fill: root.tint;
         commands: "M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z";
     }
+    if root.kind == 12 : Path {
+        x: 0; y: 0; width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        fill: root.tint;
+        commands: "M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z";
+    }
 }
 
 component IconText inherits HorizontalLayout {
     in property <string> label;
     in property <int> icon: 0;
-    in property <color> icon-color: #60a5fa;
+    in property <color> icon-color: Theme.accent-light;
     in property <color> text-color: #f2f4f8;
     in property <length> icon-size: 14px;
     in property <length> label-size: 14px;
@@ -134,31 +146,24 @@ component IconText inherits HorizontalLayout {
 }
 
 component Chip inherits Rectangle {
-    in property <string> label;
     in property <int> icon: 0;
     in property <bool> active: false;
-    in property <bool> clickable: false;
     callback clicked();
 
-    width: 88px;
     height: 34px;
-    border-radius: 17px;
-    background: root.active ? #2563eb : #1b1f27;
+    border-radius: 12px;
+    background: root.active ? Theme.accent : #1b1f27;
 
-    IconText {
-        x: 0;
-        y: 0;
-        width: 100%;
-        height: 100%;
-        label: root.label;
-        icon: root.icon;
-        icon-color: root.active ? #ffffff : #60a5fa;
-        text-color: #f2f4f8;
-        icon-size: 15px;
-        label-size: 14px;
+    KindIcon {
+        x: (parent.width - 16px) / 2;
+        y: 9px;
+        width: 16px;
+        height: 16px;
+        kind: root.icon;
+        tint: root.active ? #ffffff : Theme.accent-light;
     }
 
-    if root.clickable : TouchArea {
+    TouchArea {
         clicked => { root.clicked(); }
     }
 }
@@ -170,8 +175,8 @@ component SmallChip inherits Rectangle {
     callback clicked();
 
     height: 28px;
-    border-radius: 14px;
-    background: root.active ? #2563eb : #1b1f27;
+    border-radius: 12px;
+    background: root.active ? Theme.accent : #1b1f27;
 
     IconText {
         x: 0;
@@ -180,7 +185,7 @@ component SmallChip inherits Rectangle {
         height: 100%;
         label: root.label;
         icon: root.icon;
-        icon-color: root.active ? #ffffff : #60a5fa;
+        icon-color: root.active ? #ffffff : Theme.accent-light;
         text-color: #f2f4f8;
         icon-size: 14px;
         label-size: 13px;
@@ -196,10 +201,9 @@ component DayChip inherits Rectangle {
     in property <bool> active: false;
     callback clicked();
 
-    width: 38px;
     height: 28px;
-    border-radius: 14px;
-    background: root.active ? #2563eb : #1b1f27;
+    border-radius: 12px;
+    background: root.active ? Theme.accent : #1b1f27;
 
     Text {
         text: root.label;
@@ -252,7 +256,7 @@ component Field inherits Rectangle {
     callback focus-changed(bool);
 
     height: 38px;
-    border-radius: 19px;
+    border-radius: 12px;
     background: #1b1f27;
 
     Text {
@@ -261,7 +265,7 @@ component Field inherits Rectangle {
         width: parent.width - 32px;
         height: 100%;
         text: root.placeholder;
-        color: #6b7280;
+        color: #9ca3af;
         font-size: 15px;
         vertical-alignment: center;
         visible: root.text == "";
@@ -300,6 +304,77 @@ component Field inherits Rectangle {
             }
             return reject;
         }
+    }
+}
+
+// Kotak isi notes multi-baris yang bisa di-scroll (wheel/drag) dengan scrollbar tipis.
+component NoteInput inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    callback changed();
+    callback cancelled();
+
+    border-radius: 12px;
+    background: #1b1f27;
+    clip: true;
+
+    Text {
+        x: 16px;
+        y: 8px;
+        width: parent.width - 32px;
+        text: root.placeholder;
+        color: #9ca3af;
+        font-size: 15px;
+        visible: root.placeholder != "" && root.text == "";
+    }
+
+    flick := Flickable {
+        x: 12px;
+        y: 8px;
+        width: parent.width - 24px;
+        height: parent.height - 16px;
+        content-width: self.width;
+        content-height: max(self.height, measure.height);
+
+        measure := Text {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            text: root.text;
+            font-size: 15px;
+            wrap: TextWrap.word-wrap;
+            opacity: 0;
+        }
+
+        TextInput {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: max(flick.height, measure.height);
+            text <=> root.text;
+            color: #f2f4f8;
+            font-size: 15px;
+            single-line: false;
+            wrap: TextWrap.word-wrap;
+            changed text => { root.changed(); }
+            key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    root.cancelled();
+                    return accept;
+                }
+                return reject;
+            }
+        }
+    }
+
+    Rectangle {
+        visible: flick.content-height > flick.height;
+        x: parent.width - 7px;
+        y: 6px + (-flick.content-y / max(1px, flick.content-height - flick.height)) * (flick.height - 12px - self.height);
+        width: 3px;
+        height: max(18px, flick.height * flick.height / max(flick.height, flick.content-height));
+        border-radius: 2px;
+        background: #4b5563;
     }
 }
 
@@ -344,13 +419,12 @@ export component IslandWindow inherits Window {
     in property <string> clock-text;
     in property <bool> can-prev: false;
     in property <bool> can-next: false;
-    in property <bool> settings-on: false;
-    in property <int> glow: 4;
-    in property <bool> gradient-on: false;
+    in property <int> glow: 6;
     in property <[TodoRow]> todos;
     in property <[AlarmRow]> alarms;
     in property <[TempRow]> temps;
     in property <[NoteRow]> notes;
+    in-out property <string> note-title;
     in-out property <string> note-text;
     in-out property <string> query;
     in-out property <string> todo-name;
@@ -380,11 +454,8 @@ export component IslandWindow inherits Window {
     callback confirm-delete(bool);
     callback toggle-clock();
     callback page-step(int);
-    callback toggle-settings();
-    callback set-glow(int);
-    callback set-gradient(bool);
 
-    width: 460px;
+    width: 640px;
     height: 460px;
     background: transparent;
     no-frame: true;
@@ -395,14 +466,12 @@ export component IslandWindow inherits Window {
     property <bool> alarm-days: root.repeat-id == 0 || root.repeat-id == 2;
     property <int> rows: root.mode-id == 0 ? root.todos.length : root.mode-id == 1 ? root.alarms.length : root.mode-id == 2 ? root.temps.length : root.notes.length;
     property <length> list-h: root.rows == 0 ? 36px : min(root.rows, 5) * 36px;
-    property <length> list-y: root.mode-id == 0 ? 166px : root.mode-id == 1 ? (root.alarm-extra ? 242px : 200px) : 122px;
-    property <length> error-y: root.mode-id == 0 ? 144px : root.mode-id == 1 ? (root.alarm-extra ? 220px : 178px) : 100px;
+    property <length> list-y: root.mode-id == 0 ? 166px : root.mode-id == 1 ? (root.alarm-extra ? 242px : 200px) : root.mode-id == 3 ? 192px : 122px;
+    property <length> error-y: root.mode-id == 0 ? 144px : root.mode-id == 1 ? (root.alarm-extra ? 220px : 178px) : root.mode-id == 3 ? 170px : 100px;
+    property <bool> paged: root.can-prev || root.can-next;
     property <bool> form-visible: root.expanded && !root.alerting;
-    property <bool> form-body: root.form-visible && !root.detail-on && !root.confirming && !root.settings-on;
+    property <bool> form-body: root.form-visible && !root.detail-on && !root.confirming;
     property <length> notch-radius: root.expanded ? 26px : 16px;
-    property <brush> card-fill: root.gradient-on
-        ? @linear-gradient(135deg, #1d4ed8 0%, #0e1014 55%, #0e1014 100%)
-        : #0e1014;
 
     Timer {
         interval: 1s;
@@ -419,30 +488,30 @@ export component IslandWindow inherits Window {
         border-top-right-radius: (root.edge-id == 0 || root.edge-id == 3) ? 0px : root.notch-radius;
         border-bottom-left-radius: (root.edge-id == 1 || root.edge-id == 2) ? 0px : root.notch-radius;
         border-bottom-right-radius: (root.edge-id == 1 || root.edge-id == 3) ? 0px : root.notch-radius;
-        background: root.card-fill;
+        background: #0e1014;
         drop-shadow-blur: root.glow * 1px;
-        drop-shadow-color: #60a5fa55;
+        drop-shadow-color: Theme.glow;
 
         // Shoulder cekung di kedua ujung pertemuan kartu dengan tepi layar.
         if root.edge-id == 0 : Rectangle {
             x: 0; y: 0; width: 100%; height: 100%; background: transparent;
-            NotchFlare { x: -12px; y: 0; shape: 0; fill: root.card-fill; }
-            NotchFlare { x: parent.width; y: 0; shape: 1; fill: root.card-fill; }
+            NotchFlare { x: -12px; y: 0; shape: 0; fill: #0e1014; }
+            NotchFlare { x: parent.width; y: 0; shape: 1; fill: #0e1014; }
         }
         if root.edge-id == 1 : Rectangle {
             x: 0; y: 0; width: 100%; height: 100%; background: transparent;
-            NotchFlare { x: -12px; y: parent.height - 12px; shape: 2; fill: root.card-fill; }
-            NotchFlare { x: parent.width; y: parent.height - 12px; shape: 3; fill: root.card-fill; }
+            NotchFlare { x: -12px; y: parent.height - 12px; shape: 2; fill: #0e1014; }
+            NotchFlare { x: parent.width; y: parent.height - 12px; shape: 3; fill: #0e1014; }
         }
         if root.edge-id == 2 : Rectangle {
             x: 0; y: 0; width: 100%; height: 100%; background: transparent;
-            NotchFlare { x: 0; y: -12px; shape: 3; fill: root.card-fill; }
-            NotchFlare { x: 0; y: parent.height; shape: 1; fill: root.card-fill; }
+            NotchFlare { x: 0; y: -12px; shape: 3; fill: #0e1014; }
+            NotchFlare { x: 0; y: parent.height; shape: 1; fill: #0e1014; }
         }
         if root.edge-id == 3 : Rectangle {
             x: 0; y: 0; width: 100%; height: 100%; background: transparent;
-            NotchFlare { x: parent.width - 12px; y: -12px; shape: 2; fill: root.card-fill; }
-            NotchFlare { x: parent.width - 12px; y: parent.height; shape: 0; fill: root.card-fill; }
+            NotchFlare { x: parent.width - 12px; y: -12px; shape: 2; fill: #0e1014; }
+            NotchFlare { x: parent.width - 12px; y: parent.height; shape: 0; fill: #0e1014; }
         }
 
         animate width, height, border-top-left-radius, border-top-right-radius, border-bottom-left-radius, border-bottom-right-radius {
@@ -456,160 +525,38 @@ export component IslandWindow inherits Window {
             width: parent.width - 40px;
             height: 34px;
             alignment: start;
-            spacing: 4px;
+            spacing: 6px;
             opacity: root.form-body ? 1 : 0;
 
             Chip {
-                width: 66px;
-                label: "Alarm";
+                width: (parent.width - 24px) / 5;
                 icon: 1;
                 active: root.mode-id == 1;
-                clickable: true;
                 clicked => { root.select-mode(1); }
             }
             Chip {
-                width: 62px;
-                label: "To-do";
+                width: (parent.width - 24px) / 5;
                 icon: 0;
                 active: root.mode-id == 0;
-                clickable: true;
                 clicked => { root.select-mode(0); }
             }
             Chip {
-                width: 88px;
-                label: "Clipboard";
+                width: (parent.width - 24px) / 5;
                 icon: 2;
                 active: root.mode-id == 2;
-                clickable: true;
                 clicked => { root.select-mode(2); }
             }
             Chip {
-                width: 60px;
-                label: "Notes";
-                icon: 0;
+                width: (parent.width - 24px) / 5;
+                icon: 12;
                 active: root.mode-id == 3;
-                clickable: true;
                 clicked => { root.select-mode(3); }
             }
             Chip {
-                width: 58px;
-                label: "Clock";
+                width: (parent.width - 24px) / 5;
                 icon: 3;
                 active: root.clock-on;
-                clickable: true;
                 clicked => { root.toggle-clock(); }
-            }
-            Rectangle {
-                width: 24px;
-                height: 34px;
-                border-radius: 10px;
-                background: gear-touch.pressed ? #11141a : #1b1f27;
-
-                KindIcon {
-                    x: 4px;
-                    y: 9px;
-                    width: 16px;
-                    height: 16px;
-                    kind: 11;
-                    tint: #9ca3af;
-                }
-
-                gear-touch := TouchArea {
-                    clicked => { root.toggle-settings(); }
-                }
-            }
-        }
-
-        // Panel kustomisasi: ketebalan glow dan gradient notch.
-        if root.settings-on && root.form-visible : Rectangle {
-            x: 0;
-            y: 0;
-            width: 100%;
-            height: 100%;
-            background: transparent;
-
-            settings-block := TouchArea {}
-
-            Text {
-                x: 20px;
-                y: 14px;
-                width: parent.width - 40px;
-                height: 18px;
-                text: "Customize";
-                color: #f2f4f8;
-                font-size: 15px;
-                vertical-alignment: center;
-            }
-
-            Text {
-                x: 20px;
-                y: 44px;
-                width: 64px;
-                height: 28px;
-                text: "Glow";
-                color: #9ca3af;
-                font-size: 13px;
-                vertical-alignment: center;
-            }
-
-            HorizontalLayout {
-                x: 84px;
-                y: 44px;
-                width: parent.width - 104px;
-                height: 28px;
-                spacing: 6px;
-
-                SmallChip { width: 56px; label: "Off"; active: root.glow == 0; clicked => { root.set-glow(0); } }
-                SmallChip { width: 56px; label: "3 px"; active: root.glow == 3; clicked => { root.set-glow(3); } }
-                SmallChip { width: 56px; label: "6 px"; active: root.glow == 6; clicked => { root.set-glow(6); } }
-                SmallChip { width: 56px; label: "9 px"; active: root.glow == 9; clicked => { root.set-glow(9); } }
-            }
-
-            Text {
-                x: 20px;
-                y: 78px;
-                width: 64px;
-                height: 28px;
-                text: "Notch";
-                color: #9ca3af;
-                font-size: 13px;
-                vertical-alignment: center;
-            }
-
-            HorizontalLayout {
-                x: 84px;
-                y: 78px;
-                width: parent.width - 104px;
-                height: 28px;
-                spacing: 6px;
-
-                SmallChip { width: 90px; label: "Solid"; active: !root.gradient-on; clicked => { root.set-gradient(false); } }
-                SmallChip { width: 90px; label: "Gradient"; active: root.gradient-on; clicked => { root.set-gradient(true); } }
-            }
-
-            Rectangle {
-                x: 20px;
-                y: 118px;
-                width: 84px;
-                height: 34px;
-                border-radius: 17px;
-                background: settings-done-touch.pressed ? #1d4ed8 : #2563eb;
-
-                IconText {
-                    x: 0;
-                    y: 0;
-                    width: 100%;
-                    height: 100%;
-                    label: "Done";
-                    icon: 8;
-                    icon-color: #ffffff;
-                    icon-size: 13px;
-                    label-size: 14px;
-                }
-
-                settings-done-touch := TouchArea {
-                    clicked => { root.toggle-settings(); }
-                }
             }
         }
 
@@ -634,7 +581,7 @@ export component IslandWindow inherits Window {
                 width: parent.width - 112px;
                 height: 100%;
                 text: root.event-text;
-                color: #60a5fa;
+                color: Theme.accent-light;
                 font-size: 14px;
                 vertical-alignment: center;
                 overflow: elide;
@@ -694,7 +641,7 @@ export component IslandWindow inherits Window {
                 y: 100px;
                 width: parent.width - 120px;
                 text <=> root.todo-deadline;
-                placeholder: "Deadline (30 12 17.00)";
+                placeholder: "Deadline (optional: 30/12 17.00, 17:00, 30m)";
                 accepted() => root.submit-todo();
                 edited() => { if (root.show-error) { root.typed(); } }
                 cancelled() => { root.dismiss(); }
@@ -706,8 +653,8 @@ export component IslandWindow inherits Window {
                 y: 100px;
                 width: 72px;
                 height: 38px;
-                border-radius: 19px;
-                background: save-touch.pressed ? #1d4ed8 : #2563eb;
+                border-radius: 12px;
+                background: Theme.accent;
 
                 IconText {
                     x: 0;
@@ -763,8 +710,8 @@ export component IslandWindow inherits Window {
                 y: 100px;
                 width: 72px;
                 height: 38px;
-                border-radius: 19px;
-                background: set-touch.pressed ? #1d4ed8 : #2563eb;
+                border-radius: 12px;
+                background: Theme.accent;
 
                 IconText {
                     x: 0;
@@ -791,28 +738,28 @@ export component IslandWindow inherits Window {
                 spacing: 6px;
 
                 SmallChip {
-                    width: 68px;
+                    width: (parent.width - 18px) / 4;
                     label: "Once";
                     icon: 4;
                     active: root.repeat-id == 0;
                     clicked => { root.set-repeat(0); }
                 }
                 SmallChip {
-                    width: 92px;
+                    width: (parent.width - 18px) / 4;
                     label: "Everyday";
                     icon: 5;
                     active: root.repeat-id == 1;
                     clicked => { root.set-repeat(1); }
                 }
                 SmallChip {
-                    width: 78px;
+                    width: (parent.width - 18px) / 4;
                     label: "Weekly";
                     icon: 6;
                     active: root.repeat-id == 2;
                     clicked => { root.set-repeat(2); }
                 }
                 SmallChip {
-                    width: 80px;
+                    width: (parent.width - 18px) / 4;
                     label: "Custom";
                     icon: 7;
                     active: root.repeat-id == 3;
@@ -823,17 +770,17 @@ export component IslandWindow inherits Window {
             if root.alarm-days : HorizontalLayout {
                 x: 20px;
                 y: 180px;
-                width: 290px;
+                width: parent.width - 40px;
                 height: 28px;
-                spacing: 4px;
+                spacing: 6px;
 
-                DayChip { label: "Mon"; active: root.day-idx == 0; clicked => { root.pick-day(0); } }
-                DayChip { label: "Tue"; active: root.day-idx == 1; clicked => { root.pick-day(1); } }
-                DayChip { label: "Wed"; active: root.day-idx == 2; clicked => { root.pick-day(2); } }
-                DayChip { label: "Thu"; active: root.day-idx == 3; clicked => { root.pick-day(3); } }
-                DayChip { label: "Fri"; active: root.day-idx == 4; clicked => { root.pick-day(4); } }
-                DayChip { label: "Sat"; active: root.day-idx == 5; clicked => { root.pick-day(5); } }
-                DayChip { label: "Sun"; active: root.day-idx == 6; clicked => { root.pick-day(6); } }
+                DayChip { width: (parent.width - 36px) / 7; label: "Mon"; active: root.day-idx == 0; clicked => { root.pick-day(0); } }
+                DayChip { width: (parent.width - 36px) / 7; label: "Tue"; active: root.day-idx == 1; clicked => { root.pick-day(1); } }
+                DayChip { width: (parent.width - 36px) / 7; label: "Wed"; active: root.day-idx == 2; clicked => { root.pick-day(2); } }
+                DayChip { width: (parent.width - 36px) / 7; label: "Thu"; active: root.day-idx == 3; clicked => { root.pick-day(3); } }
+                DayChip { width: (parent.width - 36px) / 7; label: "Fri"; active: root.day-idx == 4; clicked => { root.pick-day(4); } }
+                DayChip { width: (parent.width - 36px) / 7; label: "Sat"; active: root.day-idx == 5; clicked => { root.pick-day(5); } }
+                DayChip { width: (parent.width - 36px) / 7; label: "Sun"; active: root.day-idx == 6; clicked => { root.pick-day(6); } }
             }
 
             if root.repeat-id == 3 : Field {
@@ -881,12 +828,23 @@ export component IslandWindow inherits Window {
                 x: 20px;
                 y: 56px;
                 width: parent.width - 120px;
-                text <=> root.query;
-                placeholder: "Write a note...";
+                text <=> root.note-title;
+                placeholder: "Title (optional)";
                 accepted() => root.submit-note();
                 edited() => { if (root.show-error) { root.typed(); } }
                 cancelled() => { root.dismiss(); }
                 focus-changed(f) => { root.input-focus(f); }
+            }
+
+            NoteInput {
+                x: 20px;
+                y: 100px;
+                width: parent.width - 40px;
+                height: 64px;
+                text <=> root.note-text;
+                placeholder: "Write a note...";
+                changed => { if (root.show-error) { root.typed(); } }
+                cancelled => { root.dismiss(); }
             }
 
             Rectangle {
@@ -894,8 +852,8 @@ export component IslandWindow inherits Window {
                 y: 56px;
                 width: 72px;
                 height: 38px;
-                border-radius: 19px;
-                background: note-save-touch.pressed ? #1d4ed8 : #2563eb;
+                border-radius: 12px;
+                background: Theme.accent;
 
                 IconText {
                     x: 0;
@@ -943,8 +901,8 @@ export component IslandWindow inherits Window {
                 visible: root.todos.length == 0;
                 width: 100%;
                 height: 100%;
-                text: "Nothing here yet";
-                color: #6b7280;
+                text: "No tasks yet. Add one above.";
+                color: #9ca3af;
                 font-size: 15px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -953,6 +911,7 @@ export component IslandWindow inherits Window {
             PagerButton {
                 x: 0;
                 y: (parent.height - 34px) / 2;
+                visible: root.paged;
                 enabled: root.can-prev;
                 clicked => { root.page-step(-1); }
             }
@@ -960,16 +919,17 @@ export component IslandWindow inherits Window {
                 x: parent.width - 24px;
                 y: (parent.height - 34px) / 2;
                 right: true;
+                visible: root.paged;
                 enabled: root.can-next;
                 clicked => { root.page-step(1); }
             }
 
             for row[i] in root.todos : Rectangle {
-                x: 32px;
+                x: root.paged ? 32px : 0px;
                 y: i * 36px;
-                width: parent.width - 64px;
+                width: parent.width - (root.paged ? 64px : 0px);
                 height: 34px;
-                border-radius: 12px;
+                border-radius: 10px;
                 background: row-touch.pressed ? #11141a : #1b1f27;
 
                 KindIcon {
@@ -1021,8 +981,8 @@ export component IslandWindow inherits Window {
                 visible: root.alarms.length == 0;
                 width: 100%;
                 height: 100%;
-                text: "No alarms yet";
-                color: #6b7280;
+                text: "No alarms yet. Set one above.";
+                color: #9ca3af;
                 font-size: 15px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -1031,6 +991,7 @@ export component IslandWindow inherits Window {
             PagerButton {
                 x: 0;
                 y: (parent.height - 34px) / 2;
+                visible: root.paged;
                 enabled: root.can-prev;
                 clicked => { root.page-step(-1); }
             }
@@ -1038,16 +999,17 @@ export component IslandWindow inherits Window {
                 x: parent.width - 24px;
                 y: (parent.height - 34px) / 2;
                 right: true;
+                visible: root.paged;
                 enabled: root.can-next;
                 clicked => { root.page-step(1); }
             }
 
             for row[i] in root.alarms : Rectangle {
-                x: 32px;
+                x: root.paged ? 32px : 0px;
                 y: i * 36px;
-                width: parent.width - 64px;
+                width: parent.width - (root.paged ? 64px : 0px);
                 height: 34px;
-                border-radius: 12px;
+                border-radius: 10px;
                 background: alarm-touch.pressed ? #11141a : #1b1f27;
 
                 KindIcon {
@@ -1099,8 +1061,8 @@ export component IslandWindow inherits Window {
                 visible: root.temps.length == 0;
                 width: 100%;
                 height: 100%;
-                text: "No temporary text yet";
-                color: #6b7280;
+                text: "No temporary text yet. Type above to save it.";
+                color: #9ca3af;
                 font-size: 15px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -1109,6 +1071,7 @@ export component IslandWindow inherits Window {
             PagerButton {
                 x: 0;
                 y: (parent.height - 34px) / 2;
+                visible: root.paged;
                 enabled: root.can-prev;
                 clicked => { root.page-step(-1); }
             }
@@ -1116,16 +1079,17 @@ export component IslandWindow inherits Window {
                 x: parent.width - 24px;
                 y: (parent.height - 34px) / 2;
                 right: true;
+                visible: root.paged;
                 enabled: root.can-next;
                 clicked => { root.page-step(1); }
             }
 
             for row[i] in root.temps : Rectangle {
-                x: 32px;
+                x: root.paged ? 32px : 0px;
                 y: i * 36px;
-                width: parent.width - 64px;
+                width: parent.width - (root.paged ? 64px : 0px);
                 height: 34px;
-                border-radius: 12px;
+                border-radius: 10px;
                 background: temp-touch.pressed ? #11141a : #1b1f27;
 
                 KindIcon {
@@ -1165,8 +1129,8 @@ export component IslandWindow inherits Window {
                 visible: root.notes.length == 0;
                 width: 100%;
                 height: 100%;
-                text: "No notes yet";
-                color: #6b7280;
+                text: "No notes yet. Write one above.";
+                color: #9ca3af;
                 font-size: 15px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -1175,6 +1139,7 @@ export component IslandWindow inherits Window {
             PagerButton {
                 x: 0;
                 y: (parent.height - 34px) / 2;
+                visible: root.paged;
                 enabled: root.can-prev;
                 clicked => { root.page-step(-1); }
             }
@@ -1182,16 +1147,17 @@ export component IslandWindow inherits Window {
                 x: parent.width - 24px;
                 y: (parent.height - 34px) / 2;
                 right: true;
+                visible: root.paged;
                 enabled: root.can-next;
                 clicked => { root.page-step(1); }
             }
 
             for row[i] in root.notes : Rectangle {
-                x: 32px;
+                x: root.paged ? 32px : 0px;
                 y: i * 36px;
-                width: parent.width - 64px;
+                width: parent.width - (root.paged ? 64px : 0px);
                 height: 34px;
-                border-radius: 12px;
+                border-radius: 10px;
                 background: note-touch.pressed ? #11141a : #1b1f27;
 
                 KindIcon {
@@ -1199,7 +1165,7 @@ export component IslandWindow inherits Window {
                     y: 9px;
                     width: 16px;
                     height: 16px;
-                    kind: 0;
+                    kind: 12;
                 }
 
                 Text {
@@ -1233,7 +1199,7 @@ export component IslandWindow inherits Window {
 
             if root.detail-kind == 0 : Field {
                 x: 20px;
-                y: 56px;
+                y: 20px;
                 width: parent.width - 40px;
                 text <=> root.todo-name;
                 placeholder: "Task name...";
@@ -1245,10 +1211,10 @@ export component IslandWindow inherits Window {
 
             if root.detail-kind == 0 : Field {
                 x: 20px;
-                y: 100px;
+                y: 64px;
                 width: parent.width - 40px;
                 text <=> root.todo-deadline;
-                placeholder: "Deadline (30 12 17.00)";
+                placeholder: "Deadline (optional: 30/12 17.00, 17:00, 30m)";
                 accepted() => { root.detail-edited(); true }
                 edited() => { root.detail-edited(); }
                 cancelled() => { root.detail-cancel(); }
@@ -1257,7 +1223,7 @@ export component IslandWindow inherits Window {
 
             if root.detail-kind == 1 : Field {
                 x: 20px;
-                y: 56px;
+                y: 20px;
                 width: parent.width - 40px;
                 text <=> root.alarm-name;
                 placeholder: "Alarm name...";
@@ -1269,7 +1235,7 @@ export component IslandWindow inherits Window {
 
             if root.detail-kind == 1 : Field {
                 x: 20px;
-                y: 100px;
+                y: 64px;
                 width: parent.width - 40px;
                 text <=> root.alarm-time;
                 placeholder: (root.repeat-id == 1 || root.repeat-id == 2) ? "Time (17.00)" : "Date & time (30 12 17.00)";
@@ -1279,23 +1245,31 @@ export component IslandWindow inherits Window {
                 focus-changed(f) => { root.input-focus(f); }
             }
 
-            if root.detail-kind == 2 : Text {
+            if root.detail-kind == 2 : Field {
                 x: 20px;
-                y: 18px;
+                y: 20px;
                 width: parent.width - 40px;
-                height: 136px;
-                text: root.note-text;
-                color: #f2f4f8;
-                font-size: 15px;
-                horizontal-alignment: left;
-                vertical-alignment: top;
-                wrap: word-wrap;
-                overflow: elide;
+                text <=> root.note-title;
+                placeholder: "Title (optional)";
+                accepted() => { root.detail-edited(); true }
+                edited() => { root.detail-edited(); }
+                cancelled() => { root.detail-cancel(); }
+                focus-changed(f) => { root.input-focus(f); }
+            }
+
+            if root.detail-kind == 2 : NoteInput {
+                x: 20px;
+                y: 64px;
+                width: parent.width - 40px;
+                height: 88px;
+                text <=> root.note-text;
+                changed => { root.detail-edited(); }
+                cancelled => { root.detail-cancel(); }
             }
 
             Text {
                 x: 20px;
-                y: 144px;
+                y: root.detail-kind == 2 ? 158px : 108px;
                 width: parent.width - 40px;
                 height: 18px;
                 text: root.error-text;
@@ -1306,13 +1280,13 @@ export component IslandWindow inherits Window {
                 opacity: root.show-error ? 1 : 0;
             }
 
-            if root.detail-kind != 2 : Rectangle {
+            Rectangle {
                 x: 20px;
-                y: 166px;
+                y: root.detail-kind == 2 ? 180px : 130px;
                 width: (parent.width - 56px) / 3;
                 height: 38px;
-                border-radius: 19px;
-                background: detail-done-touch.pressed ? #1d4ed8 : #2563eb;
+                border-radius: 12px;
+                background: Theme.accent;
 
                 IconText {
                     x: 0;
@@ -1332,11 +1306,11 @@ export component IslandWindow inherits Window {
             }
 
             Rectangle {
-                x: root.detail-kind == 2 ? 20px : 28px + (parent.width - 56px) / 3;
-                y: 166px;
-                width: root.detail-kind == 2 ? (parent.width - 48px) / 2 : (parent.width - 56px) / 3;
+                x: 28px + (parent.width - 56px) / 3;
+                y: root.detail-kind == 2 ? 180px : 130px;
+                width: (parent.width - 56px) / 3;
                 height: 38px;
-                border-radius: 19px;
+                border-radius: 12px;
                 background: detail-delete-touch.pressed ? #b91c1c : #dc2626;
 
                 IconText {
@@ -1357,11 +1331,11 @@ export component IslandWindow inherits Window {
             }
 
             Rectangle {
-                x: root.detail-kind == 2 ? 28px + (parent.width - 48px) / 2 : 36px + 2 * (parent.width - 56px) / 3;
-                y: 166px;
-                width: root.detail-kind == 2 ? (parent.width - 48px) / 2 : (parent.width - 56px) / 3;
+                x: 36px + 2 * (parent.width - 56px) / 3;
+                y: root.detail-kind == 2 ? 180px : 130px;
+                width: (parent.width - 56px) / 3;
                 height: 38px;
-                border-radius: 19px;
+                border-radius: 12px;
                 background: detail-cancel-touch.pressed ? #11141a : #1b1f27;
 
                 IconText {
@@ -1411,7 +1385,7 @@ export component IslandWindow inherits Window {
                 y: 86px;
                 width: parent.width / 2 - 32px;
                 height: 38px;
-                border-radius: 19px;
+                border-radius: 12px;
                 background: yes-touch.pressed ? #dc2626 : #ef4444;
 
                 IconText {
@@ -1436,7 +1410,7 @@ export component IslandWindow inherits Window {
                 y: 86px;
                 width: parent.width / 2 - 32px;
                 height: 38px;
-                border-radius: 19px;
+                border-radius: 12px;
                 background: no-touch.pressed ? #11141a : #1b1f27;
 
                 IconText {
@@ -1492,7 +1466,7 @@ export component IslandWindow inherits Window {
                 y: 86px;
                 width: 180px;
                 height: 38px;
-                border-radius: 19px;
+                border-radius: 12px;
                 background: touch-done.pressed ? #dc2626 : #ef4444;
 
                 IconText {
@@ -1517,7 +1491,7 @@ export component IslandWindow inherits Window {
                 y: 86px;
                 width: 180px;
                 height: 38px;
-                border-radius: 19px;
+                border-radius: 12px;
                 background: touch-snooze.pressed ? #11141a : #1b1f27;
 
                 IconText {

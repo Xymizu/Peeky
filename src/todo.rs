@@ -18,7 +18,10 @@ pub fn alarm_rows(items: &[Item]) -> Vec<AlarmRow> {
     open.sort_by_key(|i| i.due_at);
     open.into_iter()
         .map(|i| {
-            let time = i.due_at.format("%H.%M");
+            let time = i
+                .due_at
+                .map(|d| d.format("%H.%M").to_string())
+                .unwrap_or_default();
             let detail = match i.repeat {
                 Repeat::None => time.to_string(),
                 Repeat::Daily => format!("{time} · Everyday"),
@@ -54,13 +57,16 @@ pub fn rows(items: &[Item], now: DateTime<Local>) -> Vec<Row> {
         .iter()
         .filter(|i| i.kind == Kind::Todo && !i.done)
         .collect();
-    open.sort_by_key(|i| i.due_at);
+    open.sort_by_key(|i| (i.due_at.is_none(), i.due_at));
     open.into_iter()
         .map(|i| Row {
             id: i.id.clone(),
             text: i.text.clone(),
-            due: i.due_at.format("%d/%m %H.%M").to_string(),
-            overdue: i.due_at < now,
+            due: i
+                .due_at
+                .map(|d| d.format("%d/%m %H.%M").to_string())
+                .unwrap_or_else(|| "—".to_string()),
+            overdue: i.due_at.is_some_and(|d| d < now),
         })
         .collect()
 }
@@ -87,7 +93,8 @@ mod tests {
             id: id.into(),
             kind,
             text: text.into(),
-            due_at,
+            title: None,
+            due_at: Some(due_at),
             done,
             repeat: Repeat::None,
             repeat_at: None,
@@ -155,6 +162,27 @@ mod tests {
         ];
         let ids: Vec<String> = rows(&items, now).into_iter().map(|r| r.id).collect();
         assert_eq!(ids, vec!["past", "late", "tie-1", "tie-2"]);
+    }
+
+    #[test]
+    fn todo_without_deadline_sorts_last_and_is_never_overdue() {
+        let now = at(30, 10, 0);
+        let mut no_due_1 = item("nd-1", Kind::Todo, "tanpa", at(30, 1, 0), false);
+        no_due_1.due_at = None;
+        let mut no_due_2 = item("nd-2", Kind::Todo, "tanpa 2", at(30, 1, 0), false);
+        no_due_2.due_at = None;
+        let items = vec![
+            no_due_1,
+            item("late", Kind::Todo, "telat", at(30, 23, 0), false),
+            no_due_2,
+            item("past", Kind::Todo, "lewat", at(30, 9, 0), false),
+        ];
+        let list = rows(&items, now);
+        let ids: Vec<&str> = list.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, vec!["past", "late", "nd-1", "nd-2"]);
+        assert_eq!(list[2].due, "—");
+        assert!(!list[2].overdue);
+        assert!(!list[3].overdue);
     }
 
     #[test]

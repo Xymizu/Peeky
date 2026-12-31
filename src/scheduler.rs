@@ -13,7 +13,7 @@ pub const TODO_SECOND_LEAD_MINUTES: i64 = 10;
 pub fn due(items: &[Item], now: DateTime<Local>) -> Vec<&Item> {
     let mut out: Vec<&Item> = items
         .iter()
-        .filter(|i| i.kind == Kind::Alarm && !i.done && i.due_at <= now)
+        .filter(|i| i.kind == Kind::Alarm && !i.done && i.due_at.is_some_and(|d| d <= now))
         .collect();
     out.sort_by_key(|i| i.due_at);
     out
@@ -27,7 +27,7 @@ pub fn due(items: &[Item], now: DateTime<Local>) -> Vec<&Item> {
 pub fn near(items: &[Item], now: DateTime<Local>) -> Option<&Item> {
     items
         .iter()
-        .filter(|i| !i.done && in_near_window(i.kind, i.due_at, now))
+        .filter(|i| !i.done && i.due_at.is_some_and(|d| in_near_window(i.kind, d, now)))
         .min_by_key(|i| i.due_at)
 }
 
@@ -49,14 +49,14 @@ fn in_near_window(kind: Kind, due_at: DateTime<Local>, now: DateTime<Local>) -> 
 
 /// Tunda: jadwalkan ulang dari waktu tombol diklik.
 pub fn snooze(item: &mut Item, now: DateTime<Local>) {
-    item.due_at = now + Duration::minutes(SNOOZE_MINUTES);
+    item.due_at = Some(now + Duration::minutes(SNOOZE_MINUTES));
 }
 
 /// Selesai: alarm sekali/todo ditandai selesai; alarm berulang maju ke kemunculan berikutnya setelah `now`.
 pub fn complete(item: &mut Item, now: DateTime<Local>) {
     if item.kind == Kind::Alarm && item.repeat != Repeat::None {
         if let Some(anchor) = item.repeat_at {
-            item.due_at = next_occurrence(item.repeat, anchor, now);
+            item.due_at = Some(next_occurrence(item.repeat, anchor, now));
             return;
         }
     }
@@ -115,7 +115,8 @@ mod tests {
             id: id.into(),
             kind: Kind::Alarm,
             text: text.into(),
-            due_at,
+            title: None,
+            due_at: Some(due_at),
             done,
             repeat: Repeat::None,
             repeat_at: None,
@@ -132,7 +133,8 @@ mod tests {
             id: id.into(),
             kind: Kind::Todo,
             text: "tugas".into(),
-            due_at,
+            title: None,
+            due_at: Some(due_at),
             done,
             repeat: Repeat::None,
             repeat_at: None,
@@ -191,7 +193,7 @@ mod tests {
         let now = at(2026, 12, 30, 10, 0, 0);
         let mut item = alarm("a", "x", at(2026, 12, 30, 9, 55, 0), false);
         snooze(&mut item, now);
-        assert_eq!(item.due_at, at(2026, 12, 30, 10, 5, 0));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 10, 5, 0));
         assert!(!item.done);
         assert!(due(&[item], now).is_empty());
     }
@@ -211,10 +213,10 @@ mod tests {
     fn complete_daily_advances_to_next_day_same_time() {
         let anchor = at(2026, 12, 29, 7, 30, 0);
         let mut item = recurring(Repeat::Daily, anchor);
-        item.due_at = at(2026, 12, 30, 7, 30, 0);
+        item.due_at = Some(at(2026, 12, 30, 7, 30, 0));
         complete(&mut item, at(2026, 12, 30, 9, 0, 0));
         assert!(!item.done);
-        assert_eq!(item.due_at, at(2026, 12, 31, 7, 30, 0));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 31, 7, 30, 0));
         assert_eq!(item.repeat_at, Some(anchor));
     }
 
@@ -223,7 +225,7 @@ mod tests {
         let anchor = at(2026, 12, 29, 7, 30, 0);
         let mut item = recurring(Repeat::Daily, anchor);
         complete(&mut item, at(2026, 12, 30, 6, 0, 0));
-        assert_eq!(item.due_at, at(2026, 12, 30, 7, 30, 0));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 7, 30, 0));
     }
 
     #[test]
@@ -231,7 +233,7 @@ mod tests {
         let anchor = at(2026, 12, 29, 7, 30, 0);
         let mut item = recurring(Repeat::Daily, anchor);
         complete(&mut item, at(2026, 12, 30, 7, 30, 0));
-        assert_eq!(item.due_at, at(2026, 12, 31, 7, 30, 0));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 31, 7, 30, 0));
     }
 
     #[test]
@@ -240,9 +242,9 @@ mod tests {
         let mut item = recurring(Repeat::Weekly, anchor);
         complete(&mut item, at(2026, 12, 30, 9, 0, 0));
         assert!(!item.done);
-        assert_eq!(item.due_at, at(2027, 1, 6, 7, 30, 0));
+        assert_eq!(item.due_at.unwrap(), at(2027, 1, 6, 7, 30, 0));
         assert_eq!(
-            item.due_at.weekday(),
+            item.due_at.unwrap().weekday(),
             chrono::Weekday::Wed,
             "should stay Wednesday"
         );
@@ -254,7 +256,7 @@ mod tests {
         let anchor = at(2026, 12, 30, 7, 30, 0);
         let mut item = recurring(Repeat::Weekly, anchor);
         complete(&mut item, at(2026, 12, 30, 9, 0, 0));
-        assert_eq!(item.due_at, at(2027, 1, 6, 7, 30, 0));
+        assert_eq!(item.due_at.unwrap(), at(2027, 1, 6, 7, 30, 0));
     }
 
     #[test]
@@ -262,10 +264,10 @@ mod tests {
         let anchor = at(2026, 12, 29, 7, 30, 0);
         let mut item = recurring(Repeat::Daily, anchor);
         snooze(&mut item, at(2026, 12, 30, 7, 30, 0));
-        assert_eq!(item.due_at, at(2026, 12, 30, 7, 35, 0));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 7, 35, 0));
         assert_eq!(item.repeat_at, Some(anchor));
         complete(&mut item, at(2026, 12, 30, 7, 35, 0));
-        assert_eq!(item.due_at, at(2026, 12, 31, 7, 30, 0));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 31, 7, 30, 0));
     }
 
     #[test]
@@ -273,19 +275,19 @@ mod tests {
         let anchor = at(2026, 12, 30, 23, 57, 0);
         let mut item = recurring(Repeat::Weekly, anchor);
         snooze(&mut item, anchor);
-        assert_eq!(item.due_at, at(2026, 12, 31, 0, 2, 0));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 31, 0, 2, 0));
         complete(&mut item, at(2026, 12, 31, 0, 2, 0));
-        assert_eq!(item.due_at, at(2027, 1, 6, 23, 57, 0));
-        assert_eq!(item.due_at.weekday(), chrono::Weekday::Wed);
+        assert_eq!(item.due_at.unwrap(), at(2027, 1, 6, 23, 57, 0));
+        assert_eq!(item.due_at.unwrap().weekday(), chrono::Weekday::Wed);
     }
 
     #[test]
     fn missed_daily_alarm_jumps_to_next_after_now() {
         let anchor = at(2026, 12, 25, 7, 30, 0);
         let mut item = recurring(Repeat::Daily, anchor);
-        item.due_at = at(2026, 12, 27, 7, 30, 0);
+        item.due_at = Some(at(2026, 12, 27, 7, 30, 0));
         complete(&mut item, at(2026, 12, 30, 9, 0, 0));
-        assert_eq!(item.due_at, at(2026, 12, 31, 7, 30, 0));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 31, 7, 30, 0));
     }
 
     #[test]
@@ -294,12 +296,20 @@ mod tests {
         item.repeat = Repeat::Daily;
         complete(&mut item, at(2026, 12, 30, 10, 0, 0));
         assert!(item.done);
-        assert_eq!(item.due_at, at(2026, 12, 30, 9, 0, 0));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 9, 0, 0));
     }
 
     #[test]
     fn near_is_empty_without_items() {
         assert!(near(&[], at(2026, 12, 30, 10, 0, 0)).is_none());
+    }
+
+    #[test]
+    fn near_skips_todo_without_deadline() {
+        let now = at(2026, 12, 30, 10, 0, 0);
+        let mut item = todo("t", now);
+        item.due_at = None;
+        assert!(near(&[item], now).is_none());
     }
 
     #[test]

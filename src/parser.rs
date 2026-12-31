@@ -85,7 +85,10 @@ pub struct Item {
     pub id: String,
     pub kind: Kind,
     pub text: String,
-    pub due_at: DateTime<Local>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_at: Option<DateTime<Local>>,
     pub done: bool,
     #[serde(default, skip_serializing_if = "Repeat::is_none")]
     pub repeat: Repeat,
@@ -107,21 +110,20 @@ pub enum FieldError {
     DateInvalid,
 }
 
-/// Item to-do baru dari kolom nama + deadline (`30 12 17.00` / `30/12 17:00`).
+/// Item to-do baru dari kolom nama + deadline opsional.
+/// Deadline: `30 12 17.00` / `30/12 17:00` (tanggal+jam), `17:00` (jam, lewat → besok),
+/// `30m`/`2j` (durasi dari sekarang), atau kosong = tanpa deadline.
 pub fn parse_todo(name: &str, deadline: &str, now: DateTime<Local>) -> Result<Item, FieldError> {
     let text = name.trim();
     if text.is_empty() {
         return Err(FieldError::NameEmpty);
     }
-    let (dd, mo, hh, mi) = parse_date_time(deadline).ok_or(FieldError::DeadlineFormat)?;
-    if !valid_due(dd, mo, hh, mi) {
-        return Err(FieldError::DeadlineInvalid);
-    }
-    let due_at = rolled_due(mo, dd, hh, mi, now).ok_or(FieldError::DeadlineInvalid)?;
+    let due_at = parse_todo_deadline(deadline.trim(), now)?;
     Ok(Item {
         id: String::new(),
         kind: Kind::Todo,
         text: text.to_string(),
+        title: None,
         due_at,
         done: false,
         repeat: Repeat::None,
@@ -130,22 +132,78 @@ pub fn parse_todo(name: &str, deadline: &str, now: DateTime<Local>) -> Result<It
     })
 }
 
-/// Item catatan bebas; `due_at` diisi waktu dibuat agar bentuk item seragam.
-pub fn parse_note(text: &str, now: DateTime<Local>) -> Result<Item, FieldError> {
-    let text = text.trim();
-    if text.is_empty() {
+fn parse_todo_deadline(
+    s: &str,
+    now: DateTime<Local>,
+) -> Result<Option<DateTime<Local>>, FieldError> {
+    if s.is_empty() {
+        return Ok(None);
+    }
+    if let Some((dd, mo, hh, mi)) = parse_date_time(s) {
+        if !valid_due(dd, mo, hh, mi) {
+            return Err(FieldError::DeadlineInvalid);
+        }
+        return rolled_due(mo, dd, hh, mi, now)
+            .map(Some)
+            .ok_or(FieldError::DeadlineInvalid);
+    }
+    if s.contains(':') || s.contains('.') {
+        let (hh, mi) = parse_time(s).ok_or(FieldError::DeadlineFormat)?;
+        if hh > 23 || mi > 59 {
+            return Err(FieldError::DeadlineInvalid);
+        }
+        let today = now.date_naive();
+        if let Some(dt) = local_at(today, hh, mi) {
+            if dt >= now {
+                return Ok(Some(dt));
+            }
+        }
+        let next = today
+            .checked_add_signed(Duration::days(1))
+            .and_then(|d| local_at(d, hh, mi))
+            .ok_or(FieldError::DeadlineInvalid)?;
+        return Ok(Some(next));
+    }
+    if let Some(due) = duration_due(s, now) {
+        return Ok(Some(due));
+    }
+    Err(FieldError::DeadlineFormat)
+}
+
+/// Item catatan bebas dengan judul opsional dan isi multi-baris.
+/// `due_at` diisi waktu dibuat agar bentuk item seragam.
+pub fn parse_note(title: &str, body: &str, now: DateTime<Local>) -> Result<Item, FieldError> {
+    let title = title.trim();
+    let body = body.trim();
+    if title.is_empty() && body.is_empty() {
         return Err(FieldError::NoteEmpty);
     }
     Ok(Item {
         id: String::new(),
         kind: Kind::Note,
-        text: text.to_string(),
-        due_at: now,
+        text: body.to_string(),
+        title: (!title.is_empty()).then(|| title.to_string()),
+        due_at: Some(now),
         done: false,
         repeat: Repeat::None,
         repeat_at: None,
         created_at: Some(now),
     })
+}
+
+/// Item catatan yang diedit dari layar detail: id, waktu dibuat, dan urutan dipertahankan.
+pub fn edit_note(
+    existing: &Item,
+    title: &str,
+    body: &str,
+    now: DateTime<Local>,
+) -> Result<Item, FieldError> {
+    let mut item = parse_note(title, body, now)?;
+    item.id = existing.id.clone();
+    item.due_at = existing.due_at;
+    item.created_at = existing.created_at;
+    item.done = existing.done;
+    Ok(item)
 }
 
 /// Item to-do yang diedit dari layar detail: id & status selesai dipertahankan.
@@ -184,7 +242,8 @@ pub fn edit_alarm(
                 id: existing.id.clone(),
                 kind: Kind::Alarm,
                 text: text.to_string(),
-                due_at,
+                title: None,
+                due_at: Some(due_at),
                 done: existing.done,
                 repeat: Repeat::None,
                 repeat_at: None,
@@ -251,7 +310,8 @@ pub fn parse_alarm(
         id: String::new(),
         kind: Kind::Alarm,
         text: text.to_string(),
-        due_at,
+        title: None,
+        due_at: Some(due_at),
         done: false,
         repeat: stored,
         repeat_at,
@@ -444,7 +504,7 @@ mod tests {
         let item = todo("tugas basdat", "30/12 23:59", now()).unwrap();
         assert_eq!(item.kind, Kind::Todo);
         assert_eq!(item.text, "tugas basdat");
-        assert_eq!(item.due_at, at(2026, 12, 30, 23, 59));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 23, 59));
         assert!(!item.done);
         assert!(item.id.is_empty());
         assert_eq!(item.repeat, Repeat::None);
@@ -454,26 +514,26 @@ mod tests {
     #[test]
     fn todo_accepts_space_date_and_dot_time() {
         let item = todo("tugas", "30 12 17.00", now()).unwrap();
-        assert_eq!(item.due_at, at(2026, 12, 30, 17, 0));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 17, 0));
         let item = todo("tugas", "30/12 17.00", now()).unwrap();
-        assert_eq!(item.due_at, at(2026, 12, 30, 17, 0));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 17, 0));
         let item = todo("tugas", "30 12 17:00", now()).unwrap();
-        assert_eq!(item.due_at, at(2026, 12, 30, 17, 0));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 17, 0));
     }
 
     #[test]
     fn todo_trims_outer_and_keeps_inner_spaces() {
         let item = todo("  tugas   basdat  ", "  30/12   23:59 ", now()).unwrap();
         assert_eq!(item.text, "tugas   basdat");
-        assert_eq!(item.due_at, at(2026, 12, 30, 23, 59));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 23, 59));
     }
 
     #[test]
     fn todo_past_deadline_goes_to_next_year() {
         let item = todo("tugas", "29/12 23:59", now()).unwrap();
-        assert_eq!(item.due_at, at(2027, 12, 29, 23, 59));
+        assert_eq!(item.due_at.unwrap(), at(2027, 12, 29, 23, 59));
         let item = todo("tugas", "30/12 09:00", now()).unwrap();
-        assert_eq!(item.due_at, at(2027, 12, 30, 9, 0));
+        assert_eq!(item.due_at.unwrap(), at(2027, 12, 30, 9, 0));
     }
 
     #[test]
@@ -488,16 +548,16 @@ mod tests {
     #[test]
     fn todo_bad_deadline_shape_is_format_error() {
         for s in [
-            "",
             "abc",
             "30/12",
             "30 12",
             "30 12 23",
             "3/12 23:59",
             "30/12 9:59",
-            "23:59",
             "30/12 23:59 extra",
             "30-12 23:59",
+            "0m",
+            "25x",
         ] {
             assert_eq!(
                 todo("tugas", s, now()),
@@ -505,6 +565,40 @@ mod tests {
                 "input: {s}"
             );
         }
+    }
+
+    #[test]
+    fn todo_empty_deadline_has_no_due() {
+        let item = todo("tugas", "", now()).unwrap();
+        assert_eq!(item.due_at, None);
+        let item = todo("tugas", "   ", now()).unwrap();
+        assert_eq!(item.due_at, None);
+    }
+
+    #[test]
+    fn todo_time_only_uses_today_or_tomorrow() {
+        let item = todo("tugas", "17:00", now()).unwrap();
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 17, 0));
+        let item = todo("tugas", "10:00", now()).unwrap();
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 10, 0));
+        let item = todo("tugas", "09:59", now()).unwrap();
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 31, 9, 59));
+        let item = todo("tugas", "23.59", now()).unwrap();
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 23, 59));
+        assert_eq!(
+            todo("tugas", "24:00", now()),
+            Err(FieldError::DeadlineInvalid)
+        );
+    }
+
+    #[test]
+    fn todo_duration_is_from_now() {
+        let item = todo("tugas", "30m", now()).unwrap();
+        assert_eq!(item.due_at.unwrap(), now() + chrono::Duration::minutes(30));
+        let item = todo("tugas", "2j", now()).unwrap();
+        assert_eq!(item.due_at.unwrap(), now() + chrono::Duration::hours(2));
+        let item = todo("tugas", " 25m ", now()).unwrap();
+        assert_eq!(item.due_at.unwrap(), now() + chrono::Duration::minutes(25));
     }
 
     #[test]
@@ -539,20 +633,20 @@ mod tests {
         let item = alarm("cek absen", "25m", Repeat::None, Day::Wed, now()).unwrap();
         assert_eq!(item.kind, Kind::Alarm);
         assert_eq!(item.text, "cek absen");
-        assert_eq!(item.due_at, now() + chrono::Duration::minutes(25));
+        assert_eq!(item.due_at.unwrap(), now() + chrono::Duration::minutes(25));
         assert!(!item.done);
         assert_eq!(item.repeat, Repeat::None);
         assert_eq!(item.repeat_at, None);
 
         let item = alarm("rapat", "2j", Repeat::None, Day::Wed, now()).unwrap();
-        assert_eq!(item.due_at, now() + chrono::Duration::hours(2));
+        assert_eq!(item.due_at.unwrap(), now() + chrono::Duration::hours(2));
     }
 
     #[test]
     fn alarm_duration_accepts_outer_spaces() {
         let item = alarm("  cek   absen ", "  25m  ", Repeat::None, Day::Wed, now()).unwrap();
         assert_eq!(item.text, "cek   absen");
-        assert_eq!(item.due_at, now() + chrono::Duration::minutes(25));
+        assert_eq!(item.due_at.unwrap(), now() + chrono::Duration::minutes(25));
     }
 
     #[test]
@@ -601,7 +695,7 @@ mod tests {
             at(2026, 12, 30, 6, 0),
         )
         .unwrap();
-        assert_eq!(item.due_at, at(2026, 12, 30, 7, 30));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 7, 30));
         assert_eq!(item.repeat, Repeat::None);
         assert_eq!(item.repeat_at, None);
     }
@@ -610,43 +704,43 @@ mod tests {
     fn alarm_clock_passed_or_equal_now_uses_selected_day() {
         // Sekali memakai hari pilihan: Rabu jam lewat → Rabu depan, bukan besok.
         let item = alarm("rapat", "07:30", Repeat::None, Day::Wed, now()).unwrap();
-        assert_eq!(item.due_at, at(2027, 1, 6, 7, 30));
+        assert_eq!(item.due_at.unwrap(), at(2027, 1, 6, 7, 30));
         assert_eq!(item.repeat, Repeat::None);
         assert_eq!(item.repeat_at, None);
         let item = alarm("rapat", "10:00", Repeat::None, Day::Wed, now()).unwrap();
-        assert_eq!(item.due_at, at(2026, 12, 30, 10, 0));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 10, 0));
         // Hari lain: Jumat terdekat.
         let item = alarm("rapat", "07:30", Repeat::None, Day::Fri, now()).unwrap();
-        assert_eq!(item.due_at, at(2027, 1, 1, 7, 30));
-        assert_eq!(item.due_at.weekday(), Weekday::Fri);
+        assert_eq!(item.due_at.unwrap(), at(2027, 1, 1, 7, 30));
+        assert_eq!(item.due_at.unwrap().weekday(), Weekday::Fri);
     }
 
     #[test]
     fn alarm_everyday_today_or_tomorrow_ignores_selected_day() {
         let item = alarm("obat", "11:00", Repeat::Daily, Day::Fri, now()).unwrap();
-        assert_eq!(item.due_at, at(2026, 12, 30, 11, 0));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 11, 0));
         let item = alarm("obat", "07:30", Repeat::Daily, Day::Fri, now()).unwrap();
-        assert_eq!(item.due_at, at(2026, 12, 31, 7, 30));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 31, 7, 30));
     }
 
     #[test]
     fn alarm_custom_single_date_once() {
         let item = alarm_custom("wisuda", "08:00", "31/12", now()).unwrap();
-        assert_eq!(item.due_at, at(2026, 12, 31, 8, 0));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 31, 8, 0));
         assert_eq!(item.repeat, Repeat::None);
         assert_eq!(item.repeat_at, None);
         assert!(!item.done);
 
         let item = alarm_custom("wisuda", "08:00", " 30/12 ", at(2026, 12, 30, 7, 0)).unwrap();
-        assert_eq!(item.due_at, at(2026, 12, 30, 8, 0));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 8, 0));
     }
 
     #[test]
     fn alarm_custom_passed_date_goes_next_year() {
         let item = alarm_custom("wisuda", "08:00", "29/12", now()).unwrap();
-        assert_eq!(item.due_at, at(2027, 12, 29, 8, 0));
+        assert_eq!(item.due_at.unwrap(), at(2027, 12, 29, 8, 0));
         let item = alarm_custom("wisuda", "09:00", "30/12", now()).unwrap();
-        assert_eq!(item.due_at, at(2027, 12, 30, 9, 0));
+        assert_eq!(item.due_at.unwrap(), at(2027, 12, 30, 9, 0));
     }
 
     #[test]
@@ -670,9 +764,9 @@ mod tests {
     #[test]
     fn alarm_accepts_dot_time_and_space_custom_date() {
         let item = alarm("rapat", "17.00", Repeat::None, Day::Wed, now()).unwrap();
-        assert_eq!(item.due_at, at(2026, 12, 30, 17, 0));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 17, 0));
         let item = alarm_custom("wisuda", "08.00", "31 12", now()).unwrap();
-        assert_eq!(item.due_at, at(2026, 12, 31, 8, 0));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 31, 8, 0));
     }
 
     #[test]
@@ -712,13 +806,13 @@ mod tests {
     fn alarm_daily_needs_clock_and_sets_anchor() {
         let item = alarm("obat", "07:30", Repeat::Daily, Day::Wed, now()).unwrap();
         assert_eq!(item.repeat, Repeat::Daily);
-        assert_eq!(item.due_at, at(2026, 12, 31, 7, 30));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 31, 7, 30));
         assert_eq!(item.repeat_at, Some(at(2026, 12, 31, 7, 30)));
         assert!(!item.done);
 
         let early = at(2026, 12, 30, 6, 0);
         let item = alarm("obat", "07:30", Repeat::Daily, Day::Wed, early).unwrap();
-        assert_eq!(item.due_at, at(2026, 12, 30, 7, 30));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 7, 30));
         assert_eq!(item.repeat_at, Some(at(2026, 12, 30, 7, 30)));
     }
 
@@ -738,20 +832,20 @@ mod tests {
     fn alarm_weekly_uses_marked_day() {
         let item = alarm("jumat", "07:30", Repeat::Weekly, Day::Fri, now()).unwrap();
         assert_eq!(item.repeat, Repeat::Weekly);
-        assert_eq!(item.due_at, at(2027, 1, 1, 7, 30));
-        assert_eq!(item.due_at.weekday(), Weekday::Fri);
-        assert_eq!(item.repeat_at, Some(item.due_at));
+        assert_eq!(item.due_at.unwrap(), at(2027, 1, 1, 7, 30));
+        assert_eq!(item.due_at.unwrap().weekday(), Weekday::Fri);
+        assert_eq!(item.repeat_at, Some(item.due_at.unwrap()));
 
         let early = at(2026, 12, 30, 6, 0);
         let item = alarm("rabu", "07:30", Repeat::Weekly, Day::Wed, early).unwrap();
-        assert_eq!(item.due_at, at(2026, 12, 30, 7, 30));
+        assert_eq!(item.due_at.unwrap(), at(2026, 12, 30, 7, 30));
     }
 
     #[test]
     fn alarm_weekly_same_day_passed_goes_to_next_week() {
         let item = alarm("rabu", "07:30", Repeat::Weekly, Day::Wed, now()).unwrap();
-        assert_eq!(item.due_at, at(2027, 1, 6, 7, 30));
-        assert_eq!(item.due_at.weekday(), Weekday::Wed);
+        assert_eq!(item.due_at.unwrap(), at(2027, 1, 6, 7, 30));
+        assert_eq!(item.due_at.unwrap().weekday(), Weekday::Wed);
     }
 
     #[test]
@@ -763,19 +857,48 @@ mod tests {
 
     #[test]
     fn note_builds_item_and_trims_text() {
-        let item = parse_note("  belajar   bab 3  ", now()).unwrap();
+        let item = parse_note("", "  belajar   bab 3  ", now()).unwrap();
         assert_eq!(item.kind, Kind::Note);
         assert_eq!(item.text, "belajar   bab 3");
+        assert_eq!(item.title, None);
         assert_eq!(item.created_at, Some(now()));
-        assert_eq!(item.due_at, now());
+        assert_eq!(item.due_at, Some(now()));
         assert!(!item.done);
         assert!(item.id.is_empty());
     }
 
     #[test]
+    fn note_keeps_title_and_multiline_body() {
+        let body = "baris satu\nbaris dua\n".repeat(20);
+        let item = parse_note("  Judul  ", &body, now()).unwrap();
+        assert_eq!(item.title.as_deref(), Some("Judul"));
+        assert_eq!(item.text, body.trim());
+        let title_only = parse_note("Judul saja", "", now()).unwrap();
+        assert_eq!(title_only.title.as_deref(), Some("Judul saja"));
+        assert_eq!(title_only.text, "");
+    }
+
+    #[test]
     fn note_empty_is_error() {
-        assert_eq!(parse_note("", now()), Err(FieldError::NoteEmpty));
-        assert_eq!(parse_note("   ", now()), Err(FieldError::NoteEmpty));
+        assert_eq!(parse_note("", "", now()), Err(FieldError::NoteEmpty));
+        assert_eq!(parse_note("   ", "  ", now()), Err(FieldError::NoteEmpty));
+    }
+
+    #[test]
+    fn edit_note_keeps_id_created_at_and_due_at() {
+        let mut existing = parse_note("lama", "isi lama", now()).unwrap();
+        existing.id = "id-n".into();
+        let later = now() + Duration::hours(1);
+        let edited = edit_note(&existing, "baru", "isi baru\nbaris 2", later).unwrap();
+        assert_eq!(edited.id, "id-n");
+        assert_eq!(edited.title.as_deref(), Some("baru"));
+        assert_eq!(edited.text, "isi baru\nbaris 2");
+        assert_eq!(edited.created_at, Some(now()));
+        assert_eq!(edited.due_at, Some(now()));
+        assert_eq!(
+            edit_note(&existing, "", "  ", later),
+            Err(FieldError::NoteEmpty)
+        );
     }
 
     #[test]
@@ -785,7 +908,7 @@ mod tests {
         let edited = edit_todo(&existing, "baru", "31 12 17.00", now()).unwrap();
         assert_eq!(edited.id, "id-1");
         assert_eq!(edited.text, "baru");
-        assert_eq!(edited.due_at, at(2026, 12, 31, 17, 0));
+        assert_eq!(edited.due_at.unwrap(), at(2026, 12, 31, 17, 0));
         assert_eq!(edited.kind, Kind::Todo);
         assert_eq!(
             edit_todo(&existing, "", "31 12 17.00", now()),
@@ -804,7 +927,7 @@ mod tests {
         let edited = edit_alarm(&existing, "baru", "31 12 18.30", now()).unwrap();
         assert_eq!(edited.id, "id-2");
         assert_eq!(edited.text, "baru");
-        assert_eq!(edited.due_at, at(2026, 12, 31, 18, 30));
+        assert_eq!(edited.due_at.unwrap(), at(2026, 12, 31, 18, 30));
         assert_eq!(edited.repeat, Repeat::None);
         assert!(!edited.done);
     }
@@ -817,15 +940,15 @@ mod tests {
         let edited = edit_alarm(&daily, "obat baru", "08.15", now()).unwrap();
         assert_eq!(edited.id, "id-3");
         assert_eq!(edited.text, "obat baru");
-        assert_eq!(edited.due_at, at(2026, 12, 31, 8, 15));
+        assert_eq!(edited.due_at.unwrap(), at(2026, 12, 31, 8, 15));
         assert_eq!(edited.repeat, Repeat::Daily);
         assert_eq!(edited.repeat_at, Some(at(2026, 12, 31, 8, 15)));
 
         let mut weekly = alarm("jumat", "07.30", Repeat::Weekly, Day::Fri, now()).unwrap();
         weekly.id = "id-4".into();
         let edited = edit_alarm(&weekly, "jumat", "08.15", now()).unwrap();
-        assert_eq!(edited.due_at.weekday(), Weekday::Fri);
-        assert_eq!(edited.due_at.format("%H:%M").to_string(), "08:15");
+        assert_eq!(edited.due_at.unwrap().weekday(), Weekday::Fri);
+        assert_eq!(edited.due_at.unwrap().format("%H:%M").to_string(), "08:15");
         assert_eq!(edited.repeat, Repeat::Weekly);
         assert_eq!(
             edit_alarm(&weekly, "jumat", "25m", now()),

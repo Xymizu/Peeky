@@ -1,6 +1,6 @@
 use crate::store::Edge;
 
-pub const WINDOW_W: f32 = 460.0;
+pub const WINDOW_W: f32 = 640.0;
 pub const WINDOW_H: f32 = 460.0;
 pub const ROW_H: f32 = 36.0;
 pub const PAGE_SIZE: usize = 5;
@@ -55,13 +55,14 @@ impl Mode {
 }
 
 // Sisakan 14 px per sisi untuk shoulder cekung notch (12 px) agar tidak terpotong jendela.
-pub const MAX_W: f32 = 432.0;
-pub const FORM_W: f32 = 420.0;
-pub const ALERT_W: f32 = 420.0;
+pub const MAX_W: f32 = 612.0;
+pub const FORM_W: f32 = 580.0;
+pub const ALERT_W: f32 = 580.0;
 pub const ALERT_H: f32 = 140.0;
-pub const DETAIL_W: f32 = 380.0;
-pub const DETAIL_H: f32 = 224.0;
-pub const CONFIRM_W: f32 = 320.0;
+pub const DETAIL_W: f32 = 540.0;
+pub const DETAIL_H: f32 = 188.0;
+pub const DETAIL_H_NOTES: f32 = 238.0;
+pub const CONFIRM_W: f32 = 420.0;
 pub const CONFIRM_H: f32 = 148.0;
 
 /// Layar yang sedang menutupi form (menentukan ukuran kartu yang menyusut mengikuti isi).
@@ -100,7 +101,14 @@ pub fn card_size(
     match overlay {
         Overlay::Alert => return (ALERT_W, ALERT_H),
         Overlay::Confirm => return (CONFIRM_W, CONFIRM_H),
-        Overlay::Detail => return (DETAIL_W, DETAIL_H),
+        Overlay::Detail => {
+            let h = if mode == Mode::Notes {
+                DETAIL_H_NOTES
+            } else {
+                DETAIL_H
+            };
+            return (DETAIL_W, h);
+        }
         Overlay::None => {}
     }
     let rows = match mode {
@@ -118,7 +126,8 @@ pub fn card_size(
         Mode::Todo => 176.0,
         Mode::Alarm if extra_row => 252.0,
         Mode::Alarm => 210.0,
-        Mode::Clipboard | Mode::Notes => 132.0,
+        Mode::Clipboard => 132.0,
+        Mode::Notes => 202.0,
     };
     let width = match mode {
         Mode::Clipboard => clipboard_width(temps),
@@ -226,8 +235,8 @@ mod tests {
         assert_eq!(clipboard_width(&[]), FORM_W);
         let short = vec!["halo".to_string(), "dunia".to_string()];
         assert_eq!(clipboard_width(&short), FORM_W);
-        // 128 px padding (termasuk ruang panah 64 px) + 37 char * 8 px = 424 px.
-        let medium = vec!["a".repeat(37)];
+        // 128 px padding (termasuk ruang panah 64 px) + 57 char * 8 px = 584 px.
+        let medium = vec!["a".repeat(57)];
         let w = clipboard_width(&medium);
         assert!(w > FORM_W && w < MAX_W, "w={w}");
         let long = vec!["a".repeat(200)];
@@ -305,43 +314,43 @@ mod tests {
         assert_eq!(collapsed_size(false), (120.0, 32.0));
         assert_eq!(collapsed_size(true), (220.0, 32.0));
         let (w, h) = collapsed_size(true);
-        assert_eq!(card_rect(Edge::Top, w, h), (120.0, 0.0, 220.0, 32.0));
+        assert_eq!(card_rect(Edge::Top, w, h), (210.0, 0.0, 220.0, 32.0));
         let y = (WINDOW_H - 32.0) / 2.0;
         assert_eq!(
             card_rect(Edge::Bottom, w, h),
-            (120.0, WINDOW_H - 32.0, 220.0, 32.0)
+            (210.0, WINDOW_H - 32.0, 220.0, 32.0)
         );
         assert_eq!(card_rect(Edge::Left, w, h), (0.0, y, 220.0, 32.0));
-        assert_eq!(card_rect(Edge::Right, w, h), (240.0, y, 220.0, 32.0));
+        assert_eq!(card_rect(Edge::Right, w, h), (420.0, y, 220.0, 32.0));
         let (w, h) = collapsed_size(false);
         assert_eq!(card_rect(Edge::Left, w, h), (0.0, y, 120.0, 32.0));
-        assert_eq!(card_rect(Edge::Right, w, h), (340.0, y, 120.0, 32.0));
+        assert_eq!(card_rect(Edge::Right, w, h), (520.0, y, 120.0, 32.0));
     }
 
     #[test]
     fn expanded_card_anchors_to_edge_and_centers_along_it() {
         assert_eq!(
             card_rect(Edge::Top, 360.0, 192.0),
-            (50.0, 0.0, 360.0, 192.0)
+            (140.0, 0.0, 360.0, 192.0)
         );
         assert_eq!(
             card_rect(Edge::Bottom, 360.0, 192.0),
-            (50.0, WINDOW_H - 192.0, 360.0, 192.0)
+            (140.0, WINDOW_H - 192.0, 360.0, 192.0)
         );
         let y = (WINDOW_H - 250.0) / 2.0;
         assert_eq!(card_rect(Edge::Left, 420.0, 250.0), (0.0, y, 420.0, 250.0));
         assert_eq!(
             card_rect(Edge::Right, 420.0, 250.0),
-            (40.0, y, 420.0, 250.0)
+            (220.0, y, 420.0, 250.0)
         );
     }
 
     #[test]
     fn window_origin_follows_edge_and_offset() {
-        assert_eq!(window_origin(Edge::Top, 0.0, 1920.0, 1080.0), (730.0, 0.0));
+        assert_eq!(window_origin(Edge::Top, 0.0, 1920.0, 1080.0), (640.0, 0.0));
         assert_eq!(
             window_origin(Edge::Bottom, 100.0, 1920.0, 1080.0),
-            (830.0, 1080.0 - WINDOW_H)
+            (740.0, 1080.0 - WINDOW_H)
         );
         assert_eq!(
             window_origin(Edge::Left, 0.0, 1920.0, 1080.0),
@@ -415,8 +424,8 @@ mod tests {
     #[test]
     fn min_card_width_fits_chip_row_with_padding() {
         let (w, _) = card_size(Mode::Clipboard, false, &counts(0, 0, 0), &[], Overlay::None);
-        // 4 chip mode + Clock + gear (378 px) + padding 20 px kiri-kanan.
-        assert!(w >= 378.0 + 40.0);
+        // 5 chip mode + gear (540 px) + padding 20 px kiri-kanan.
+        assert!(w >= 540.0 + 40.0);
     }
 
     #[test]
@@ -428,9 +437,9 @@ mod tests {
             note: n,
         };
         let (w, h) = card_size(Mode::Notes, false, &note(0), &[], Overlay::None);
-        assert_eq!((w, h), (FORM_W, 132.0 + ROW_H));
+        assert_eq!((w, h), (FORM_W, 202.0 + ROW_H));
         let (_, h10) = card_size(Mode::Notes, false, &note(10), &[], Overlay::None);
-        assert_eq!(h10, 132.0 + 5.0 * ROW_H);
+        assert_eq!(h10, 202.0 + 5.0 * ROW_H);
         assert!(h10 <= WINDOW_H);
     }
 
@@ -453,6 +462,8 @@ mod tests {
         assert_eq!((w, h), (DETAIL_W, DETAIL_H));
         assert!(w < FORM_W);
         assert!(h < 252.0 + ROW_H);
+        let (w, h) = card_size(Mode::Notes, false, &rows, &[], Overlay::Detail);
+        assert_eq!((w, h), (DETAIL_W, DETAIL_H_NOTES));
         let (w, h) = card_size(Mode::Alarm, true, &rows, &[], Overlay::Confirm);
         assert_eq!((w, h), (CONFIRM_W, CONFIRM_H));
         assert!(w < DETAIL_W && h < DETAIL_H);

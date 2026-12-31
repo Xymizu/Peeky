@@ -13,16 +13,16 @@ pub fn rows(items: &[Item]) -> Vec<Row> {
         .rev()
         .filter(|i| i.kind == Kind::Note)
         .collect();
-    notes.sort_by(|a, b| {
-        b.created_at
-            .unwrap_or(b.due_at)
-            .cmp(&a.created_at.unwrap_or(a.due_at))
-    });
+    notes.sort_by_key(|i| std::cmp::Reverse(i.created_at.or(i.due_at)));
     notes
         .into_iter()
         .map(|i| Row {
             id: i.id.clone(),
-            text: i.text.clone(),
+            text: i
+                .title
+                .clone()
+                .filter(|t| !t.is_empty())
+                .unwrap_or_else(|| i.text.lines().next().unwrap_or("").to_string()),
         })
         .collect()
 }
@@ -45,7 +45,8 @@ mod tests {
             id: id.into(),
             kind,
             text: text.into(),
-            due_at: at(0, 0),
+            title: None,
+            due_at: Some(at(0, 0)),
             done: false,
             repeat: Repeat::None,
             repeat_at: None,
@@ -90,10 +91,20 @@ mod tests {
     #[test]
     fn rows_missing_created_at_fall_back_to_due_at() {
         let mut old = item("a", Kind::Note, "manual", None);
-        old.due_at = at(8, 0);
+        old.due_at = Some(at(8, 0));
         let items = vec![old, item("b", Kind::Note, "baru", Some(at(9, 0)))];
         let ids: Vec<String> = rows(&items).into_iter().map(|r| r.id).collect();
         assert_eq!(ids, vec!["b".to_string(), "a".to_string()]);
+    }
+
+    #[test]
+    fn rows_use_title_and_fall_back_to_first_body_line() {
+        let mut with_title = item("a", Kind::Note, "isi panjang\nbaris dua", Some(at(9, 0)));
+        with_title.title = Some("Judul".into());
+        let long = item("b", Kind::Note, "baris satu\nbaris dua", Some(at(10, 0)));
+        let rows = rows(&[with_title, long]);
+        assert_eq!(rows[0].text, "baris satu");
+        assert_eq!(rows[1].text, "Judul");
     }
 
     #[test]

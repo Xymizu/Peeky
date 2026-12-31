@@ -34,7 +34,8 @@ pub struct Settings {
     pub offset: i32,
     pub autostart: bool,
     pub glow: u8,
-    pub gradient: bool,
+    pub accent: String,
+    pub glow_color: String,
 }
 
 impl Default for Settings {
@@ -44,9 +45,50 @@ impl Default for Settings {
             edge: Edge::Top,
             offset: 0,
             autostart: false,
-            glow: 4,
-            gradient: false,
+            glow: 6,
+            accent: "#2563eb".into(),
+            glow_color: "#60a5fa".into(),
         }
+    }
+}
+
+/// Pilihan warna aksen di submenu tray.
+pub const ACCENT_PRESETS: &[(&str, &str)] = &[
+    ("Blue", "#2563eb"),
+    ("Violet", "#7c3aed"),
+    ("Green", "#16a34a"),
+    ("Red", "#dc2626"),
+    ("Amber", "#d97706"),
+];
+
+/// Pilihan warna glow di submenu tray.
+pub const GLOW_PRESETS: &[(&str, &str)] = &[
+    ("Blue", "#60a5fa"),
+    ("White", "#e5e7eb"),
+    ("Cyan", "#22d3ee"),
+    ("Violet", "#a78bfa"),
+    ("Green", "#4ade80"),
+];
+
+/// Ukuran glow yang tersedia di submenu tray.
+pub const GLOW_STEPS: &[u8] = &[0, 3, 6, 9];
+
+/// Snapping ukuran glow lama/non-preset ke preset terdekat.
+pub fn nearest_glow(v: u8) -> u8 {
+    *GLOW_STEPS
+        .iter()
+        .min_by_key(|s| (**s as i32 - v as i32).abs())
+        .unwrap_or(&6)
+}
+
+/// Normalisasi warna hex `#RRGGBB` (tanpa `#` boleh, huruf kecil).
+pub fn normalize_hex(s: &str) -> Option<String> {
+    let t = s.trim();
+    let t = t.strip_prefix('#').unwrap_or(t);
+    if t.len() == 6 && t.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Some(format!("#{}", t.to_ascii_lowercase()))
+    } else {
+        None
     }
 }
 
@@ -193,7 +235,8 @@ mod tests {
                     id: "id-1".into(),
                     kind: Kind::Alarm,
                     text: "cek absen".into(),
-                    due_at: at(2026, 12, 30, 10, 25),
+                    title: None,
+                    due_at: Some(at(2026, 12, 30, 10, 25)),
                     done: false,
                     repeat: Repeat::Daily,
                     repeat_at: Some(at(2026, 12, 30, 10, 25)),
@@ -203,7 +246,8 @@ mod tests {
                     id: "id-2".into(),
                     kind: Kind::Todo,
                     text: "tugas 📚\nbaris dua".into(),
-                    due_at: at(2026, 12, 30, 23, 59),
+                    title: None,
+                    due_at: Some(at(2026, 12, 30, 23, 59)),
                     done: true,
                     repeat: Repeat::None,
                     repeat_at: None,
@@ -216,7 +260,8 @@ mod tests {
                 offset: 12,
                 autostart: true,
                 glow: 8,
-                gradient: true,
+                accent: "#db2777".into(),
+                glow_color: "#f472b6".into(),
             },
         }
     }
@@ -279,10 +324,31 @@ mod tests {
                 edge: Edge::Top,
                 offset: 0,
                 autostart: true,
-                glow: 4,
-                gradient: false,
+                glow: 6,
+                accent: "#2563eb".into(),
+                glow_color: "#60a5fa".into(),
             }
         );
+    }
+
+    #[test]
+    fn presets_cover_defaults_and_snap_glow_steps() {
+        let d = Settings::default();
+        assert!(ACCENT_PRESETS.iter().any(|(_, h)| *h == d.accent));
+        assert!(GLOW_PRESETS.iter().any(|(_, h)| *h == d.glow_color));
+        assert!(GLOW_STEPS.contains(&d.glow));
+        assert_eq!(nearest_glow(4), 3);
+        assert_eq!(nearest_glow(5), 6);
+        assert_eq!(nearest_glow(12), 9);
+    }
+
+    #[test]
+    fn normalize_hex_accepts_rrggbb_with_or_without_hash() {
+        assert_eq!(normalize_hex("#60A5FA").as_deref(), Some("#60a5fa"));
+        assert_eq!(normalize_hex(" 60a5fa ").as_deref(), Some("#60a5fa"));
+        for bad in ["", "#", "#60a5f", "#60a5faa", "zzzzzz", "#60a5fg", "blue"] {
+            assert_eq!(normalize_hex(bad), None, "input: {bad}");
+        }
     }
 
     #[test]
@@ -348,7 +414,7 @@ mod tests {
         let expected = DateTime::parse_from_rfc3339("2026-12-30T16:00:00+00:00")
             .unwrap()
             .with_timezone(&Utc);
-        assert_eq!(data.items[0].due_at.with_timezone(&Utc), expected);
+        assert_eq!(data.items[0].due_at.unwrap().with_timezone(&Utc), expected);
     }
 
     #[test]
@@ -390,8 +456,9 @@ mod tests {
             items: vec![Item {
                 id: "n-1".into(),
                 kind: Kind::Note,
-                text: "catatan".into(),
-                due_at: created,
+                text: "baris satu\nbaris dua".into(),
+                title: Some("Judul".into()),
+                due_at: Some(created),
                 done: false,
                 repeat: Repeat::None,
                 repeat_at: None,
@@ -414,6 +481,7 @@ mod tests {
         let loaded = load(&path).unwrap();
         assert_eq!(loaded.items.len(), 1);
         assert_eq!(loaded.items[0].created_at, None);
+        assert_eq!(loaded.items[0].title, None);
         assert_eq!(loaded.items[0].kind, Kind::Note);
     }
 
