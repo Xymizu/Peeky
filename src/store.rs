@@ -36,6 +36,7 @@ pub struct Settings {
     pub glow: u8,
     pub accent: String,
     pub glow_color: String,
+    pub hidden: bool,
 }
 
 impl Default for Settings {
@@ -48,6 +49,7 @@ impl Default for Settings {
             glow: 6,
             accent: "#8b7cff".into(),
             glow_color: "#60a5fa".into(),
+            hidden: false,
         }
     }
 }
@@ -263,6 +265,7 @@ mod tests {
                 glow: 8,
                 accent: "#db2777".into(),
                 glow_color: "#f472b6".into(),
+                hidden: true,
             },
         }
     }
@@ -328,6 +331,7 @@ mod tests {
                 glow: 6,
                 accent: "#8b7cff".into(),
                 glow_color: "#60a5fa".into(),
+                hidden: false,
             }
         );
     }
@@ -340,6 +344,7 @@ mod tests {
         assert!(ACCENT_PRESETS.iter().any(|(_, h)| *h == d.accent));
         assert!(GLOW_PRESETS.iter().any(|(_, h)| *h == d.glow_color));
         assert!(GLOW_STEPS.contains(&d.glow));
+        assert!(!d.hidden);
         assert_eq!(nearest_glow(4), 3);
         assert_eq!(nearest_glow(5), 6);
         assert_eq!(nearest_glow(12), 9);

@@ -20,7 +20,7 @@ Island ringkas di tepi layar Windows. Arah visualnya terinspirasi aplikasi notch
 | `--on-accent` | `#000000` | Teks di atas aksen |
 | `--danger` | `#FF6B6B` | Overdue, hapus |
 
-Tanpa gradien. Tanpa glow, kecuali denyut aksen tipis saat alarm berbunyi.
+Tanpa gradien. Glow tipis mengikuti aksen, bisa dimatikan dari submenu tray `Glow` (Off / 3 / 6 / 9 px, default 6). Saat alarm berbunyi: denyut border aksen tipis.
 
 ## Tipografi
 Font: `"Segoe UI Variable", "Segoe UI", sans-serif`. Angka jam memakai `font-variant-numeric: tabular-nums`.

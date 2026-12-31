@@ -426,6 +426,7 @@ fn apply_colors(ui: &IslandWindow, settings: &Settings) {
     let theme = ui.global::<Theme>();
     theme.set_accent(accent);
     theme.set_on_accent(on_accent(accent));
+    theme.set_glow(accent.with_alpha(0.85));
 }
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -902,7 +903,13 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let app = state.borrow();
         apply_colors(&ui, &app.settings);
-        platform::update_tray_settings(&app.settings.accent, app.clock_on);
+        ui.set_glow(app.settings.glow as i32);
+        platform::update_tray_settings(
+            app.settings.glow,
+            &app.settings.accent,
+            app.clock_on,
+            app.settings.hidden,
+        );
     }
     sync_all(&ui, &mut state.borrow_mut());
     update_layout(&ui, &state.borrow());
@@ -911,6 +918,10 @@ fn main() -> Result<(), slint::PlatformError> {
     platform::place_window(ui.window(), initial_edge, initial_offset);
     check_alerts(&ui, &mut state.borrow_mut());
     sync_event(&ui, &mut state.borrow_mut());
+    {
+        let app = state.borrow();
+        platform::set_visible(ui.window(), !app.settings.hidden || app.active.is_some());
+    }
 
     let weak = ui.as_weak();
     let hover_timer = slint::Timer::default();
@@ -928,6 +939,11 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(change) = platform::take_setting_change() {
                 let mut save = false;
                 match change {
+                    platform::SettingChange::Glow(v) => {
+                        app.settings.glow = v;
+                        ui.set_glow(v as i32);
+                        save = true;
+                    }
                     platform::SettingChange::Accent(i) => {
                         if let Some((_, hex)) = store::ACCENT_PRESETS.get(i) {
                             app.settings.accent = (*hex).into();
@@ -942,9 +958,18 @@ fn main() -> Result<(), slint::PlatformError> {
                             ui.set_clock_short("".into());
                         }
                     }
+                    platform::SettingChange::Hidden(hidden) => {
+                        app.settings.hidden = hidden;
+                        save = true;
+                    }
                 }
                 apply_colors(&ui, &app.settings);
-                platform::update_tray_settings(&app.settings.accent, app.clock_on);
+                platform::update_tray_settings(
+                    app.settings.glow,
+                    &app.settings.accent,
+                    app.clock_on,
+                    app.settings.hidden,
+                );
                 if save {
                     persist(&app);
                 }
@@ -957,6 +982,20 @@ fn main() -> Result<(), slint::PlatformError> {
                     ui.set_clock_text(full.into());
                     ui.set_clock_short(now.format("%H:%M").to_string().into());
                 }
+            }
+            let hidden = app.settings.hidden && app.active.is_none();
+            platform::set_visible(ui.window(), !hidden);
+            if hidden {
+                if app.hover.expanded
+                    || ui.get_expanded()
+                    || app.detail.is_some()
+                    || app.confirm.is_some()
+                {
+                    close_island(&ui, &mut app);
+                    update_layout(&ui, &app);
+                }
+                platform::set_passthrough(ui.window(), true);
+                return;
             }
             if platform::is_dragging() {
                 return;

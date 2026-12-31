@@ -122,6 +122,28 @@ pub fn set_expanded(expanded: bool) {
     EXPANDED_STATE.store(expanded, Ordering::Relaxed);
 }
 
+/// Tampilkan/sembunyikan jendela island tanpa mengaktifkannya; ikon tray tetap hidup.
+pub fn set_visible(window: &Window, visible: bool) {
+    if SHOWN.swap(visible, Ordering::Relaxed) == visible {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE};
+
+        let _ = window;
+        let hwnd = HWND.load(Ordering::Relaxed) as windows_sys::Win32::Foundation::HWND;
+        if hwnd.is_null() {
+            return;
+        }
+        unsafe {
+            ShowWindow(hwnd, if visible { SW_SHOWNOACTIVATE } else { SW_HIDE });
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = window;
+}
+
 /// Toggle `WS_EX_TRANSPARENT`: kursor di luar bentuk → klik tembus ke jendela lain.
 /// Tanpa window region, jadi seluruh jendela tetap repaint dan tidak ada sisa area putih
 /// saat aplikasi fullscreen di belakangnya di-minimize.
@@ -342,6 +364,19 @@ unsafe fn show_tray_menu(hwnd: windows_sys::Win32::Foundation::HWND) {
     if menu.is_null() {
         return;
     }
+    let glow_menu = CreatePopupMenu();
+    if !glow_menu.is_null() {
+        let current = CURRENT_GLOW.load(Ordering::Relaxed);
+        for (i, step) in store::GLOW_STEPS.iter().enumerate() {
+            let label = if *step == 0 {
+                "Off".to_string()
+            } else {
+                format!("{step} px")
+            };
+            append_item(glow_menu, 10 + i, &label, current == *step);
+        }
+        append_submenu(menu, "Glow", glow_menu);
+    }
     let accent_menu = CreatePopupMenu();
     if !accent_menu.is_null() {
         let current = CURRENT_ACCENT.load(Ordering::Relaxed);
@@ -362,6 +397,12 @@ unsafe fn show_tray_menu(hwnd: windows_sys::Win32::Foundation::HWND) {
         40,
         clock.as_ptr(),
     );
+    let notch = wide(if CURRENT_HIDDEN.load(Ordering::Relaxed) {
+        "Show notch"
+    } else {
+        "Hide notch"
+    });
+    AppendMenuW(menu, MF_STRING, 41, notch.as_ptr());
     AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
     let quit = wide("Quit Peeky");
     AppendMenuW(menu, MF_STRING, 1, quit.as_ptr());
@@ -385,10 +426,16 @@ unsafe fn show_tray_menu(hwnd: windows_sys::Win32::Foundation::HWND) {
         // PostQuitMessage tidak menghentikan event loop Slint; timer utama yang keluar.
         QUIT_REQUESTED.store(true, Ordering::Relaxed);
         None
+    } else if (10..10 + store::GLOW_STEPS.len()).contains(&cmd) {
+        Some(SettingChange::Glow(store::GLOW_STEPS[cmd - 10]))
     } else if (20..20 + store::ACCENT_PRESETS.len()).contains(&cmd) {
         Some(SettingChange::Accent(cmd - 20))
     } else if cmd == 40 {
         Some(SettingChange::Clock(!CURRENT_CLOCK.load(Ordering::Relaxed)))
+    } else if cmd == 41 {
+        Some(SettingChange::Hidden(
+            !CURRENT_HIDDEN.load(Ordering::Relaxed),
+        ))
     } else {
         None
     };
@@ -402,8 +449,10 @@ unsafe fn show_tray_menu(hwnd: windows_sys::Win32::Foundation::HWND) {
 /// Perubahan pengaturan yang dipilih dari menu tray.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingChange {
+    Glow(u8),
     Accent(usize),
     Clock(bool),
+    Hidden(bool),
 }
 
 pub fn take_setting_change() -> Option<SettingChange> {
@@ -411,7 +460,8 @@ pub fn take_setting_change() -> Option<SettingChange> {
 }
 
 /// Sinkronkan centang menu tray dengan pengaturan aktif.
-pub fn update_tray_settings(accent: &str, clock_on: bool) {
+pub fn update_tray_settings(glow: u8, accent: &str, clock_on: bool, hidden: bool) {
+    CURRENT_GLOW.store(store::nearest_glow(glow), Ordering::Relaxed);
     CURRENT_ACCENT.store(
         store::ACCENT_PRESETS
             .iter()
@@ -420,6 +470,7 @@ pub fn update_tray_settings(accent: &str, clock_on: bool) {
         Ordering::Relaxed,
     );
     CURRENT_CLOCK.store(clock_on, Ordering::Relaxed);
+    CURRENT_HIDDEN.store(hidden, Ordering::Relaxed);
 }
 
 pub fn take_quit_request() -> bool {
@@ -438,8 +489,11 @@ static DRAGGING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 static PASSTHROUGH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static PENDING_CLOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static QUIT_REQUESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static CURRENT_GLOW: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(6);
 static CURRENT_ACCENT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static CURRENT_CLOCK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static CURRENT_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 static PENDING_SETTING: std::sync::Mutex<Option<SettingChange>> = std::sync::Mutex::new(None);
 static DRAG: std::sync::Mutex<Option<DragState>> = std::sync::Mutex::new(None);
 static PENDING_DRAG: std::sync::Mutex<Option<(Edge, i32)>> = std::sync::Mutex::new(None);

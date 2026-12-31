@@ -29,6 +29,7 @@ export global Theme {
     in property <color> accent: #8b7cff;
     in property <color> on-accent: #000000;
     in property <color> danger: #ff6b6b;
+    in property <color> glow: #8b7cffd9;
     in property <length> r-lg: 24px;
     in property <length> r-md: 12px;
     in property <length> r-sm: 8px;
@@ -549,6 +550,7 @@ export component IslandWindow inherits Window {
     in property <bool> form-open;
     in property <bool> show-error;
     in property <bool> alerting;
+    in property <int> glow: 6;
     in property <string> alert-time;
     in property <string> alert-name;
     in property <bool> event-on;
@@ -654,6 +656,8 @@ export component IslandWindow inherits Window {
             border-bottom-left-radius: (root.edge-id == 1 || root.edge-id == 2) ? 0px : Theme.r-lg;
             border-bottom-right-radius: (root.edge-id == 1 || root.edge-id == 3) ? 0px : Theme.r-lg;
             background: Theme.bg;
+            drop-shadow-blur: root.glow * 1px;
+            drop-shadow-color: Theme.glow;
             clip: true;
 
             animate width, height, border-top-left-radius, border-top-right-radius, border-bottom-left-radius, border-bottom-right-radius {
