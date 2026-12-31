@@ -46,28 +46,11 @@ struct App {
     detail: Option<String>,
     confirm: Option<String>,
     clock_on: bool,
+    form_open: bool,
     todo_rows: Vec<todo::Row>,
     alarm_rows: Vec<todo::AlarmRow>,
     note_rows: Vec<notes::Row>,
-    page: usize,
-    todo_page: usize,
-    alarm_page: usize,
-    note_page: usize,
     event: Option<EventView>,
-}
-
-/// Jumlah item daftar mode aktif (untuk batas halaman).
-fn current_len(app: &App) -> usize {
-    match app.mode {
-        Mode::Todo => todo::rows(&app.items, Local::now()).len(),
-        Mode::Alarm => todo::alarm_rows(&app.items).len(),
-        Mode::Clipboard => app.temps.len(),
-        Mode::Notes => notes::rows(&app.items).len(),
-    }
-}
-
-fn clamp_current_page(app: &mut App) {
-    app.page = layout::clamp_page(app.page, current_len(app));
 }
 
 fn kind_id(kind: Kind) -> i32 {
@@ -103,16 +86,11 @@ fn persist(app: &App) {
 
 fn sync_todos(ui: &IslandWindow, app: &mut App) {
     let rows = todo::rows(&app.items, Local::now());
-    let page = if app.mode == Mode::Todo {
-        layout::clamp_page(app.page, rows.len())
-    } else {
-        0
-    };
-    // Hanya set model saat isi/halaman berubah: renderer software menggambar ulang tiap properti berubah.
-    if rows == app.todo_rows && page == app.todo_page {
+    // Hanya set model saat isi berubah: renderer software menggambar ulang tiap properti berubah.
+    if rows == app.todo_rows {
         return;
     }
-    let model: Vec<TodoRow> = layout::page_slice(&rows, page)
+    let model: Vec<TodoRow> = rows
         .iter()
         .map(|r| TodoRow {
             id: r.id.as_str().into(),
@@ -122,21 +100,15 @@ fn sync_todos(ui: &IslandWindow, app: &mut App) {
         })
         .collect();
     app.todo_rows = rows;
-    app.todo_page = page;
     ui.set_todos(slint::ModelRc::new(slint::VecModel::from(model)));
 }
 
 fn sync_alarms(ui: &IslandWindow, app: &mut App) {
     let rows = todo::alarm_rows(&app.items);
-    let page = if app.mode == Mode::Alarm {
-        layout::clamp_page(app.page, rows.len())
-    } else {
-        0
-    };
-    if rows == app.alarm_rows && page == app.alarm_page {
+    if rows == app.alarm_rows {
         return;
     }
-    let model: Vec<AlarmRow> = layout::page_slice(&rows, page)
+    let model: Vec<AlarmRow> = rows
         .iter()
         .map(|r| AlarmRow {
             id: r.id.as_str().into(),
@@ -145,17 +117,12 @@ fn sync_alarms(ui: &IslandWindow, app: &mut App) {
         })
         .collect();
     app.alarm_rows = rows;
-    app.alarm_page = page;
     ui.set_alarms(slint::ModelRc::new(slint::VecModel::from(model)));
 }
 
 fn sync_temps(ui: &IslandWindow, app: &App) {
-    let page = if app.mode == Mode::Clipboard {
-        layout::clamp_page(app.page, app.temps.len())
-    } else {
-        0
-    };
-    let rows: Vec<TempRow> = layout::page_slice(&app.temps, page)
+    let rows: Vec<TempRow> = app
+        .temps
         .iter()
         .map(|t| TempRow {
             text: t.as_str().into(),
@@ -166,15 +133,10 @@ fn sync_temps(ui: &IslandWindow, app: &App) {
 
 fn sync_notes(ui: &IslandWindow, app: &mut App) {
     let rows = notes::rows(&app.items);
-    let page = if app.mode == Mode::Notes {
-        layout::clamp_page(app.page, rows.len())
-    } else {
-        0
-    };
-    if rows == app.note_rows && page == app.note_page {
+    if rows == app.note_rows {
         return;
     }
-    let model: Vec<NoteRow> = layout::page_slice(&rows, page)
+    let model: Vec<NoteRow> = rows
         .iter()
         .map(|r| NoteRow {
             id: r.id.as_str().into(),
@@ -182,7 +144,6 @@ fn sync_notes(ui: &IslandWindow, app: &mut App) {
         })
         .collect();
     app.note_rows = rows;
-    app.note_page = page;
     ui.set_notes(slint::ModelRc::new(slint::VecModel::from(model)));
 }
 
@@ -239,27 +200,17 @@ fn update_layout(ui: &IslandWindow, app: &App) {
     } else {
         layout::Overlay::None
     };
-    let n = match app.mode {
-        Mode::Todo => counts.todo,
-        Mode::Alarm => counts.alarm,
-        Mode::Clipboard => counts.temp,
-        Mode::Notes => counts.note,
-    };
-    let page = layout::clamp_page(app.page, n);
-    ui.set_can_prev(page > 0);
-    ui.set_can_next(page + 1 < layout::page_count(n));
     let (w, h) = layout::card_size(
         app.mode,
         app.repeat != Repeat::Daily,
+        app.form_open,
         &counts,
-        &app.temps,
         overlay,
     );
     ui.set_card_w(w);
     ui.set_card_h(h);
     let expanded = ui.get_expanded() || app.active.is_some();
-    let wide = app.clock_on || app.event.is_some();
-    platform::update_shape(ui.window(), app.settings.edge, wide, expanded, w, h);
+    platform::update_shape(ui.window(), app.settings.edge, expanded, w, h);
 }
 
 /// Isi kolom detail item: to-do `DD/MM HH.MM`; alarm sekali tanggal+jam, berulang jam saja.
@@ -357,7 +308,8 @@ fn close_island(ui: &IslandWindow, app: &mut App) {
     ui.set_detail_on(false);
     app.mode = Mode::Todo;
     app.repeat = Repeat::None;
-    app.page = 0;
+    app.form_open = false;
+    ui.set_form_open(false);
     ui.set_confirming(false);
     ui.set_mode_id(Mode::Todo.id());
     ui.set_repeat_id(0);
@@ -380,19 +332,18 @@ fn check_alerts(ui: &IslandWindow, app: &mut App) {
         return;
     };
     let item = &app.items[idx];
-    let kind = kind_id(item.kind);
     let when = item
         .due_at
         .map(|d| d.format("%H.%M").to_string())
         .unwrap_or_default();
-    let text = format!("At {}, do: {}", when, item.text);
+    let name = item.text.clone();
     app.active = Some(idx);
     app.confirm = None;
     ui.set_confirming(false);
     app.hover.set_locked(true);
     app.sound = AlarmSound::start();
-    ui.set_alert_kind(kind);
-    ui.set_alert_text(text.into());
+    ui.set_alert_time(when.into());
+    ui.set_alert_name(name.into());
     ui.set_alerting(true);
     ui.set_expanded(true);
     platform::set_expanded(true);
@@ -442,10 +393,25 @@ fn hex_color(hex: &str) -> slint::Color {
     slint::Color::from_rgb_u8(ch(1), ch(3), ch(5))
 }
 
-fn lighten(c: slint::Color) -> slint::Color {
-    let v = c.to_argb_u8();
-    let f = |x: u8| (x as f32 + (255.0 - x as f32) * 0.4).round() as u8;
-    slint::Color::from_rgb_u8(f(v.red), f(v.green), f(v.blue))
+/// Teks di atas aksen: hitam untuk aksen terang (default DESIGN.md), putih untuk aksen gelap.
+fn on_accent(accent: slint::Color) -> slint::Color {
+    let v = accent.to_argb_u8();
+    let lin = |x: u8| {
+        let s = x as f32 / 255.0;
+        if s <= 0.03928 {
+            s / 12.92
+        } else {
+            ((s + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let l = 0.2126 * lin(v.red) + 0.7152 * lin(v.green) + 0.0722 * lin(v.blue);
+    let black = (l + 0.05) / 0.05;
+    let white = 1.05 / (l + 0.05);
+    if black >= white {
+        slint::Color::from_rgb_u8(0, 0, 0)
+    } else {
+        slint::Color::from_rgb_u8(255, 255, 255)
+    }
 }
 
 fn sanitize_settings(s: &mut Settings) {
@@ -459,8 +425,7 @@ fn apply_colors(ui: &IslandWindow, settings: &Settings) {
     let accent = hex_color(&settings.accent);
     let theme = ui.global::<Theme>();
     theme.set_accent(accent);
-    theme.set_accent_light(lighten(accent));
-    theme.set_glow(hex_color(&settings.glow_color).with_alpha(0.85));
+    theme.set_on_accent(on_accent(accent));
 }
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -491,13 +456,10 @@ fn main() -> Result<(), slint::PlatformError> {
         detail: None,
         confirm: None,
         clock_on: false,
+        form_open: false,
         todo_rows: Vec::new(),
         alarm_rows: Vec::new(),
         note_rows: Vec::new(),
-        page: 0,
-        todo_page: 0,
-        alarm_page: 0,
-        note_page: 0,
         event: None,
     }));
 
@@ -539,7 +501,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_todo_name("".into());
                 ui.set_todo_deadline("".into());
                 ui.set_show_error(false);
-                app.page = 0;
+                app.form_open = false;
+                ui.set_form_open(false);
                 sync_todos(&ui, &mut app);
                 update_layout(&ui, &app);
                 true
@@ -573,7 +536,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_alarm_time("".into());
                 ui.set_alarm_date("".into());
                 ui.set_show_error(false);
-                app.page = 0;
+                app.form_open = false;
+                ui.set_form_open(false);
                 sync_alarms(&ui, &mut app);
                 update_layout(&ui, &app);
                 true
@@ -601,7 +565,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.set_note_title("".into());
                 ui.set_note_text("".into());
                 ui.set_show_error(false);
-                app.page = 0;
+                app.form_open = false;
+                ui.set_form_open(false);
                 sync_notes(&ui, &mut app);
                 update_layout(&ui, &app);
                 true
@@ -621,10 +586,11 @@ fn main() -> Result<(), slint::PlatformError> {
         };
         let mut app = temp_state.borrow_mut();
         if temp::add(&mut app.temps, &ui.get_query()) {
-            app.page = 0;
             sync_temps(&ui, &app);
             ui.set_query("".into());
             ui.set_show_error(false);
+            app.form_open = false;
+            ui.set_form_open(false);
             update_layout(&ui, &app);
             true
         } else {
@@ -639,9 +605,10 @@ fn main() -> Result<(), slint::PlatformError> {
         let Some(ui) = weak.upgrade() else { return };
         let mut app = mode_state.borrow_mut();
         app.mode = Mode::from_id(id);
-        app.page = 0;
         app.detail = None;
         app.confirm = None;
+        app.form_open = false;
+        ui.set_form_open(false);
         ui.set_detail_on(false);
         ui.set_confirming(false);
         ui.set_mode_id(app.mode.id());
@@ -672,16 +639,47 @@ fn main() -> Result<(), slint::PlatformError> {
     });
 
     let weak = ui.as_weak();
-    let clock_state = state.clone();
-    ui.on_toggle_clock(move || {
+    let form_state = state.clone();
+    ui.on_toggle_form(move || {
         let Some(ui) = weak.upgrade() else { return };
-        let mut app = clock_state.borrow_mut();
-        app.clock_on = !app.clock_on;
-        ui.set_clock_on(app.clock_on);
-        if !app.clock_on {
-            ui.set_clock_text("".into());
+        let mut app = form_state.borrow_mut();
+        if app.detail.is_some() || app.confirm.is_some() {
+            return;
         }
+        app.form_open = !app.form_open;
+        ui.set_form_open(app.form_open);
+        ui.set_show_error(false);
         update_layout(&ui, &app);
+    });
+
+    ui.on_preview_todo(move |text| {
+        let now = Local::now();
+        parser::parse_todo("x", &text, now)
+            .ok()
+            .and_then(|i| i.due_at)
+            .map(|d| parser::preview_due(d, now).into())
+            .unwrap_or_default()
+    });
+
+    let weak = ui.as_weak();
+    ui.on_preview_alarm(move |text| {
+        let Some(ui) = weak.upgrade() else {
+            return "".into();
+        };
+        let repeat = match ui.get_repeat_id() {
+            1 => Repeat::Daily,
+            2 => Repeat::Weekly,
+            3 => Repeat::Custom,
+            _ => Repeat::None,
+        };
+        let day = Day::from_index(ui.get_day_idx().rem_euclid(7) as usize);
+        let date = ui.get_alarm_date();
+        let now = Local::now();
+        parser::parse_alarm("x", &text, repeat, day, &date, now)
+            .ok()
+            .and_then(|i| i.due_at)
+            .map(|d| parser::preview_due(d, now).into())
+            .unwrap_or_default()
     });
 
     let weak = ui.as_weak();
@@ -762,7 +760,6 @@ fn main() -> Result<(), slint::PlatformError> {
             if app.items[idx].kind != Kind::Note {
                 scheduler::complete(&mut app.items[idx], Local::now());
                 persist(&app);
-                clamp_current_page(&mut app);
                 sync_todos(&ui, &mut app);
                 sync_alarms(&ui, &mut app);
                 sync_event(&ui, &mut app);
@@ -819,7 +816,6 @@ fn main() -> Result<(), slint::PlatformError> {
                 if app.detail.as_deref() == Some(id.as_str()) {
                     close_detail(&ui, &mut app);
                 }
-                clamp_current_page(&mut app);
                 sync_todos(&ui, &mut app);
                 sync_alarms(&ui, &mut app);
                 sync_notes(&ui, &mut app);
@@ -836,15 +832,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let Ok(index) = usize::try_from(index) else {
             return;
         };
-        let text = {
-            let app = copy_state.borrow();
-            let page = if app.mode == Mode::Clipboard {
-                layout::clamp_page(app.page, app.temps.len())
-            } else {
-                0
-            };
-            app.temps.get(page * layout::PAGE_SIZE + index).cloned()
-        };
+        let text = copy_state.borrow().temps.get(index).cloned();
         let Some(text) = text else {
             return;
         };
@@ -858,7 +846,11 @@ fn main() -> Result<(), slint::PlatformError> {
     let dismiss_state = state.clone();
     ui.on_dismiss(move || {
         if let Some(ui) = weak.upgrade() {
-            close_island(&ui, &mut dismiss_state.borrow_mut());
+            let mut app = dismiss_state.borrow_mut();
+            if app.active.is_some() {
+                return;
+            }
+            close_island(&ui, &mut app);
         }
     });
 
@@ -877,7 +869,6 @@ fn main() -> Result<(), slint::PlatformError> {
         let Some(idx) = app.active else { return };
         scheduler::complete(&mut app.items[idx], Local::now());
         persist(&app);
-        clamp_current_page(&mut app);
         sync_alarms(&ui, &mut app);
         sync_todos(&ui, &mut app);
         finish_alert(&ui, &mut app);
@@ -891,25 +882,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let Some(idx) = app.active else { return };
         scheduler::snooze(&mut app.items[idx], Local::now());
         persist(&app);
-        clamp_current_page(&mut app);
         sync_alarms(&ui, &mut app);
         finish_alert(&ui, &mut app);
-    });
-
-    let weak = ui.as_weak();
-    let page_state = state.clone();
-    ui.on_page_step(move |delta| {
-        let Some(ui) = weak.upgrade() else { return };
-        let mut app = page_state.borrow_mut();
-        let n = current_len(&app);
-        app.page = layout::clamp_page(app.page, n);
-        let next = layout::clamp_page((app.page as i32 + delta).max(0) as usize, n);
-        if next == app.page {
-            return;
-        }
-        app.page = next;
-        sync_all(&ui, &mut app);
-        update_layout(&ui, &app);
     });
 
     let (initial_edge, initial_offset) = {
@@ -921,16 +895,14 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_day_idx(Local::now().weekday().num_days_from_monday() as i32);
     ui.set_edge_id(edge_id(initial_edge));
     ui.set_clock_on(false);
+    ui.set_form_open(false);
     ui.set_error_good(false);
+    ui.global::<Theme>()
+        .set_motion(platform::animations_enabled());
     {
         let app = state.borrow();
-        ui.set_glow(app.settings.glow as i32);
         apply_colors(&ui, &app.settings);
-        platform::update_tray_settings(
-            app.settings.glow,
-            &app.settings.accent,
-            &app.settings.glow_color,
-        );
+        platform::update_tray_settings(&app.settings.accent, app.clock_on);
     }
     sync_all(&ui, &mut state.borrow_mut());
     update_layout(&ui, &state.borrow());
@@ -954,33 +926,37 @@ fn main() -> Result<(), slint::PlatformError> {
             platform::install_click_through(ui.window());
             let mut app = state.borrow_mut();
             if let Some(change) = platform::take_setting_change() {
+                let mut save = false;
                 match change {
-                    platform::SettingChange::Glow(v) => {
-                        app.settings.glow = v;
-                        ui.set_glow(v as i32);
-                    }
                     platform::SettingChange::Accent(i) => {
                         if let Some((_, hex)) = store::ACCENT_PRESETS.get(i) {
                             app.settings.accent = (*hex).into();
+                            save = true;
                         }
                     }
-                    platform::SettingChange::GlowColor(i) => {
-                        if let Some((_, hex)) = store::GLOW_PRESETS.get(i) {
-                            app.settings.glow_color = (*hex).into();
+                    platform::SettingChange::Clock(on) => {
+                        app.clock_on = on;
+                        ui.set_clock_on(on);
+                        if !on {
+                            ui.set_clock_text("".into());
+                            ui.set_clock_short("".into());
                         }
                     }
                 }
                 apply_colors(&ui, &app.settings);
-                platform::update_tray_settings(
-                    app.settings.glow,
-                    &app.settings.accent,
-                    &app.settings.glow_color,
-                );
-                persist(&app);
+                platform::update_tray_settings(&app.settings.accent, app.clock_on);
+                if save {
+                    persist(&app);
+                }
+                update_layout(&ui, &app);
             }
             if app.clock_on && !app.hover.expanded {
                 let now = Local::now();
-                ui.set_clock_text(now.format("%H:%M:%S%.3f").to_string().into());
+                let full = now.format("%H:%M:%S").to_string();
+                if ui.get_clock_text() != full {
+                    ui.set_clock_text(full.into());
+                    ui.set_clock_short(now.format("%H:%M").to_string().into());
+                }
             }
             if platform::is_dragging() {
                 return;
@@ -1011,13 +987,14 @@ fn main() -> Result<(), slint::PlatformError> {
                 if app.hover.expanded && app.active.is_none() {
                     app.mode = Mode::Todo;
                     app.repeat = Repeat::None;
-                    app.page = 0;
+                    app.form_open = false;
                     app.detail = None;
                     app.confirm = None;
                     app.day = Local::now().weekday().num_days_from_monday() as usize;
                     ui.set_mode_id(Mode::Todo.id());
                     ui.set_repeat_id(0);
                     ui.set_day_idx(app.day as i32);
+                    ui.set_form_open(false);
                     ui.set_detail_on(false);
                     ui.set_confirming(false);
                     clear_fields(&ui);
@@ -1031,4 +1008,17 @@ fn main() -> Result<(), slint::PlatformError> {
     );
 
     ui.run()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn on_accent_uses_black_on_light_accent_and_white_on_dark() {
+        let black = slint::Color::from_rgb_u8(0, 0, 0).to_argb_u8();
+        let white = slint::Color::from_rgb_u8(255, 255, 255).to_argb_u8();
+        assert_eq!(on_accent(hex_color("#8b7cff")).to_argb_u8(), black);
+        assert_eq!(on_accent(hex_color("#2563eb")).to_argb_u8(), white);
+    }
 }

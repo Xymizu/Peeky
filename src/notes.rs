@@ -123,8 +123,5 @@ mod tests {
         assert_eq!(rows.len(), 100);
         assert_eq!(rows[0].id, "n99");
         assert_eq!(rows[99].id, "n0");
-        let page = crate::layout::page_slice(&rows, 1);
-        assert_eq!(page.len(), 5);
-        assert_eq!(page[0].id, "n94");
     }
 }

@@ -46,7 +46,7 @@ impl Default for Settings {
             offset: 0,
             autostart: false,
             glow: 6,
-            accent: "#2563eb".into(),
+            accent: "#8b7cff".into(),
             glow_color: "#60a5fa".into(),
         }
     }
@@ -54,14 +54,15 @@ impl Default for Settings {
 
 /// Pilihan warna aksen di submenu tray.
 pub const ACCENT_PRESETS: &[(&str, &str)] = &[
+    ("Violet", "#8b7cff"),
     ("Blue", "#2563eb"),
-    ("Violet", "#7c3aed"),
     ("Green", "#16a34a"),
     ("Red", "#dc2626"),
     ("Amber", "#d97706"),
 ];
 
-/// Pilihan warna glow di submenu tray.
+/// Pilihan warna glow lama (dipertahankan agar data lama tetap valid).
+#[allow(dead_code)]
 pub const GLOW_PRESETS: &[(&str, &str)] = &[
     ("Blue", "#60a5fa"),
     ("White", "#e5e7eb"),
@@ -325,7 +326,7 @@ mod tests {
                 offset: 0,
                 autostart: true,
                 glow: 6,
-                accent: "#2563eb".into(),
+                accent: "#8b7cff".into(),
                 glow_color: "#60a5fa".into(),
             }
         );
@@ -334,6 +335,8 @@ mod tests {
     #[test]
     fn presets_cover_defaults_and_snap_glow_steps() {
         let d = Settings::default();
+        assert_eq!(d.accent, "#8b7cff");
+        assert_eq!(ACCENT_PRESETS[0], ("Violet", "#8b7cff"));
         assert!(ACCENT_PRESETS.iter().any(|(_, h)| *h == d.accent));
         assert!(GLOW_PRESETS.iter().any(|(_, h)| *h == d.glow_color));
         assert!(GLOW_STEPS.contains(&d.glow));

@@ -21,16 +21,25 @@ struct NoteRow {
 }
 
 export global Theme {
-    in property <color> accent: #2563eb;
-    in property <color> accent-light: #60a5fa;
-    in property <color> glow: #60a5fad9;
+    in property <color> bg: #000000;
+    in property <color> surface: #161618;
+    in property <color> surface-active: #242427;
+    in property <color> text: #f5f5f7;
+    in property <color> muted: #98989f;
+    in property <color> accent: #8b7cff;
+    in property <color> on-accent: #000000;
+    in property <color> danger: #ff6b6b;
+    in property <length> r-lg: 24px;
+    in property <length> r-md: 12px;
+    in property <length> r-sm: 8px;
+    in property <bool> motion: true;
 }
 
 // Ikon vector bawaan: 0 to-do, 1 alarm, 2 clipboard, 3 clock, 4 once, 5 everyday,
-// 6 weekly, 7 custom, 8 check, 9 close, 10 trash, 11 gear, 12 note.
+// 6 weekly, 7 custom, 8 check, 9 close, 10 trash, 11 gear, 12 note, 13 plus.
 component KindIcon inherits Rectangle {
     in property <int> kind: 0;
-    in property <color> tint: Theme.accent-light;
+    in property <color> tint: Theme.muted;
     background: transparent;
 
     if root.kind == 0 : Path {
@@ -111,139 +120,149 @@ component KindIcon inherits Rectangle {
         fill: root.tint;
         commands: "M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z";
     }
-}
-
-component IconText inherits HorizontalLayout {
-    in property <string> label;
-    in property <int> icon: 0;
-    in property <color> icon-color: Theme.accent-light;
-    in property <color> text-color: #f2f4f8;
-    in property <length> icon-size: 14px;
-    in property <length> label-size: 14px;
-    alignment: center;
-    spacing: 6px;
-
-    Rectangle {
-        width: root.icon-size;
-        height: 100%;
-        background: transparent;
-
-        KindIcon {
-            x: 0;
-            y: (parent.height - self.height) / 2;
-            width: root.icon-size;
-            height: root.icon-size;
-            kind: root.icon;
-            tint: root.icon-color;
-        }
-    }
-    Text {
-        text: root.label;
-        color: root.text-color;
-        font-size: root.label-size;
-        vertical-alignment: center;
+    if root.kind == 13 : Path {
+        x: 0; y: 0; width: 100%; height: 100%;
+        viewbox-width: 24; viewbox-height: 24;
+        fill: root.tint;
+        commands: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z";
     }
 }
 
-component Chip inherits Rectangle {
+component IconButton inherits FocusScope {
     in property <int> icon: 0;
     in property <bool> active: false;
-    callback clicked();
-
-    height: 34px;
-    border-radius: 12px;
-    background: root.active ? Theme.accent : #1b1f27;
-
-    KindIcon {
-        x: (parent.width - 16px) / 2;
-        y: 9px;
-        width: 16px;
-        height: 16px;
-        kind: root.icon;
-        tint: root.active ? #ffffff : Theme.accent-light;
-    }
-
-    TouchArea {
-        clicked => { root.clicked(); }
-    }
-}
-
-component SmallChip inherits Rectangle {
     in property <string> label;
-    in property <int> icon: 0;
-    in property <bool> active: false;
     callback clicked();
 
-    height: 28px;
-    border-radius: 12px;
-    background: root.active ? Theme.accent : #1b1f27;
+    width: 32px;
+    height: 32px;
 
-    IconText {
-        x: 0;
-        y: 0;
+    background := Rectangle {
         width: 100%;
         height: 100%;
-        label: root.label;
-        icon: root.icon;
-        icon-color: root.active ? #ffffff : Theme.accent-light;
-        text-color: #f2f4f8;
-        icon-size: 14px;
-        label-size: 13px;
-    }
+        border-radius: Theme.r-sm;
+        background: root.active ? Theme.surface-active : (touch.pressed ? Theme.surface-active : (touch.has-hover ? Theme.surface : transparent));
+        animate background { duration: Theme.motion ? 120ms : 0ms; easing: ease-out; }
+        border-width: root.has-focus ? 2px : 0px;
+        border-color: Theme.accent;
+        accessible-role: button;
+        accessible-label: root.label;
 
-    TouchArea {
-        clicked => { root.clicked(); }
-    }
-}
-
-component DayChip inherits Rectangle {
-    in property <string> label;
-    in property <bool> active: false;
-    callback clicked();
-
-    height: 28px;
-    border-radius: 12px;
-    background: root.active ? Theme.accent : #1b1f27;
-
-    Text {
-        text: root.label;
-        color: #f2f4f8;
-        font-size: 13px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-
-    TouchArea {
-        clicked => { root.clicked(); }
-    }
-}
-
-component PagerButton inherits Rectangle {
-    in property <bool> enabled: true;
-    in property <bool> right: false;
-    callback clicked();
-
-    width: 24px;
-    height: 34px;
-    border-radius: 10px;
-    background: touch.pressed && root.enabled ? #11141a : #1b1f27;
-    opacity: root.enabled ? 1 : 0.35;
-
-    if root.right : Path {
-        x: 4px; y: 9px; width: 16px; height: 16px;
-        viewbox-width: 24; viewbox-height: 24;
-        fill: #f2f4f8;
-        commands: "M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6z";
-    }
-    if !root.right : Path {
-        x: 4px; y: 9px; width: 16px; height: 16px;
-        viewbox-width: 24; viewbox-height: 24;
-        fill: #f2f4f8;
-        commands: "M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z";
+        KindIcon {
+            x: (parent.width - 16px) / 2;
+            y: (parent.height - 16px) / 2;
+            width: 16px;
+            height: 16px;
+            kind: root.icon;
+            tint: root.active ? Theme.accent : Theme.muted;
+        }
     }
 
     touch := TouchArea {
-        clicked => { if (root.enabled) { root.clicked(); } }
+        mouse-cursor: pointer;
+        clicked => { root.focus(); root.clicked(); }
+    }
+
+    key-pressed(event) => {
+        if (event.text == Key.Return || event.text == Key.Space) {
+            root.clicked();
+            return accept;
+        }
+        return reject;
+    }
+
+    Tooltip { text: @markdown("\{root.label}"); }
+}
+
+component TextButton inherits FocusScope {
+    in property <string> label;
+    in property <int> tone: 0; // 0 primary, 1 secondary, 2 danger
+    callback clicked();
+
+    height: 32px;
+    property <color> bg: root.tone == 0 ? Theme.accent : (touch.pressed ? Theme.surface-active : Theme.surface);
+    property <color> fg: root.tone == 0 ? Theme.on-accent : (root.tone == 2 ? Theme.danger : Theme.text);
+
+    background := Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: Theme.r-sm;
+        background: root.bg;
+        border-width: root.has-focus ? 2px : 0px;
+        border-color: root.tone == 0 ? Theme.on-accent : Theme.accent;
+        accessible-role: button;
+        accessible-label: root.label;
+
+        Text {
+            x: 6px;
+            y: 0;
+            width: parent.width - 12px;
+            height: 100%;
+            text: root.label;
+            color: root.fg;
+            font-size: 13px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.focus(); root.clicked(); }
+    }
+
+    key-pressed(event) => {
+        if (event.text == Key.Return || event.text == Key.Space) {
+            root.clicked();
+            return accept;
+        }
+        return reject;
+    }
+}
+
+component SmallChip inherits FocusScope {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 32px;
+
+    background := Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: Theme.r-sm;
+        background: root.active ? Theme.accent : (touch.pressed ? Theme.surface-active : Theme.surface);
+        border-width: root.has-focus ? 2px : 0px;
+        border-color: root.active ? Theme.on-accent : Theme.accent;
+        accessible-role: button;
+        accessible-label: root.label;
+
+        Text {
+            x: 4px;
+            y: 0;
+            width: parent.width - 8px;
+            height: 100%;
+            text: root.label;
+            color: root.active ? Theme.on-accent : Theme.text;
+            font-size: 13px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.focus(); root.clicked(); }
+    }
+
+    key-pressed(event) => {
+        if (event.text == Key.Return || event.text == Key.Space) {
+            root.clicked();
+            return accept;
+        }
+        return reject;
     }
 }
 
@@ -255,32 +274,36 @@ component Field inherits Rectangle {
     callback cancelled();
     callback focus-changed(bool);
 
-    height: 38px;
-    border-radius: 12px;
-    background: #1b1f27;
+    height: 32px;
+    border-radius: Theme.r-md;
+    background: Theme.surface;
+    border-width: input.has-focus ? 2px : 0px;
+    border-color: Theme.accent;
 
     Text {
-        x: 16px;
+        x: 10px;
         y: 0;
-        width: parent.width - 32px;
+        width: parent.width - 20px;
         height: 100%;
         text: root.placeholder;
-        color: #9ca3af;
-        font-size: 15px;
+        color: Theme.muted;
+        font-size: 13px;
         vertical-alignment: center;
         visible: root.text == "";
         overflow: elide;
     }
 
     input := TextInput {
-        x: 16px;
+        x: 10px;
         y: 0;
-        width: parent.width - 32px;
+        width: parent.width - 20px;
         height: 100%;
         text <=> root.text;
-        color: #f2f4f8;
-        font-size: 15px;
+        color: Theme.text;
+        font-size: 13px;
         vertical-alignment: center;
+        accessible-role: text-input;
+        accessible-label: root.placeholder;
 
         changed has-focus => {
             root.focus-changed(self.has-focus);
@@ -313,26 +336,29 @@ component NoteInput inherits Rectangle {
     in property <string> placeholder;
     callback changed();
     callback cancelled();
+    callback focus-changed(bool);
 
-    border-radius: 12px;
-    background: #1b1f27;
+    border-radius: Theme.r-md;
+    background: Theme.surface;
+    border-width: input.has-focus ? 2px : 0px;
+    border-color: Theme.accent;
     clip: true;
 
     Text {
-        x: 16px;
-        y: 8px;
-        width: parent.width - 32px;
+        x: 10px;
+        y: 6px;
+        width: parent.width - 20px;
         text: root.placeholder;
-        color: #9ca3af;
-        font-size: 15px;
+        color: Theme.muted;
+        font-size: 13px;
         visible: root.placeholder != "" && root.text == "";
     }
 
     flick := Flickable {
-        x: 12px;
-        y: 8px;
-        width: parent.width - 24px;
-        height: parent.height - 16px;
+        x: 8px;
+        y: 6px;
+        width: parent.width - 16px;
+        height: parent.height - 12px;
         content-width: self.width;
         content-height: max(self.height, measure.height);
 
@@ -341,21 +367,24 @@ component NoteInput inherits Rectangle {
             y: 0;
             width: parent.width;
             text: root.text;
-            font-size: 15px;
+            font-size: 13px;
             wrap: TextWrap.word-wrap;
             opacity: 0;
         }
 
-        TextInput {
+        input := TextInput {
             x: 0;
             y: 0;
             width: parent.width;
             height: max(flick.height, measure.height);
             text <=> root.text;
-            color: #f2f4f8;
-            font-size: 15px;
+            color: Theme.text;
+            font-size: 13px;
             single-line: false;
             wrap: TextWrap.word-wrap;
+            accessible-role: text-input;
+            accessible-label: root.placeholder;
+            changed has-focus => { root.focus-changed(self.has-focus); }
             changed text => { root.changed(); }
             key-pressed(event) => {
                 if (event.text == Key.Escape) {
@@ -367,30 +396,142 @@ component NoteInput inherits Rectangle {
         }
     }
 
-    Rectangle {
-        visible: flick.content-height > flick.height;
-        x: parent.width - 7px;
-        y: 6px + (-flick.content-y / max(1px, flick.content-height - flick.height)) * (flick.height - 12px - self.height);
-        width: 3px;
-        height: max(18px, flick.height * flick.height / max(flick.height, flick.content-height));
-        border-radius: 2px;
-        background: #4b5563;
+    if flick.content-height > flick.height : Rectangle {
+        x: parent.width - 4px;
+        y: 4px + (-flick.content-y / max(1px, flick.content-height - flick.height)) * (flick.height - 8px - self.height);
+        width: 2px;
+        height: max(16px, flick.height * flick.height / max(flick.height, flick.content-height));
+        border-radius: 1px;
+        background: Theme.muted.with-alpha(0.6);
     }
 }
 
-// Potongan shoulder cekung (12×12) yang menyambung kartu ke tepi layar.
-// shape: 0 = lengkung di kiri-bawah, 1 = kanan-bawah, 2 = kiri-atas, 3 = kanan-atas.
-component NotchFlare inherits Path {
-    in property <int> shape: 0;
+component ListRow inherits FocusScope {
+    in property <string> title;
+    in property <string> meta;
+    in property <bool> overdue: false;
+    callback clicked();
 
-    width: 12px;
-    height: 12px;
-    viewbox-width: 12;
-    viewbox-height: 12;
-    commands: root.shape == 0 ? "M 0 0 H 12 V 12 A 12 12 0 0 0 0 0 Z"
-        : root.shape == 1 ? "M 12 0 H 0 V 12 A 12 12 0 0 1 12 0 Z"
-        : root.shape == 2 ? "M 0 12 H 12 V 0 A 12 12 0 0 1 0 12 Z"
-        : "M 12 12 H 0 V 0 A 12 12 0 0 0 12 12 Z";
+    height: 36px;
+    property <length> meta-w: root.meta == "" ? 0px : 116px;
+    property <string> meta-text: root.overdue ? "Late " + root.meta : root.meta;
+
+    background := Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: Theme.r-sm;
+        background: touch.pressed ? Theme.surface-active : (touch.has-hover ? Theme.surface : transparent);
+        animate background { duration: Theme.motion ? 120ms : 0ms; easing: ease-out; }
+        border-width: root.has-focus ? 2px : 0px;
+        border-color: Theme.accent;
+        accessible-role: button;
+        accessible-label: root.title;
+
+        Text {
+            x: 8px;
+            y: 0;
+            width: parent.width - 8px - (root.meta-w == 0px ? 8px : root.meta-w + 12px);
+            height: 100%;
+            text: root.title;
+            color: Theme.text;
+            font-size: 13px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Text {
+            x: parent.width - root.meta-w - 8px;
+            y: 0;
+            width: root.meta-w;
+            height: 100%;
+            text: root.meta-text;
+            color: root.overdue ? Theme.danger : Theme.muted;
+            font-size: 11px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.focus(); root.clicked(); }
+    }
+
+    key-pressed(event) => {
+        if (event.text == Key.Return || event.text == Key.Space) {
+            root.clicked();
+            return accept;
+        }
+        return reject;
+    }
+}
+
+// Isi pil ringkas: horizontal 200x32 (atas/bawah) atau vertikal 32x120 (kiri/kanan).
+component CompactContent inherits Rectangle {
+    in property <bool> vertical: false;
+    in property <bool> event-on;
+    in property <string> event-text;
+    in property <string> event-time;
+    in property <int> event-kind: 0;
+    in property <bool> clock-on;
+    in property <string> clock-text;
+    in property <string> clock-short;
+    background: transparent;
+
+    if root.event-on : Rectangle {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        background: transparent;
+
+        KindIcon {
+            x: root.vertical ? 8px : 10px;
+            y: root.vertical ? 10px : (parent.height - 16px) / 2;
+            width: 16px;
+            height: 16px;
+            kind: root.event-kind;
+            tint: Theme.accent;
+        }
+
+        if !root.vertical : Text {
+            x: 32px;
+            y: 0;
+            width: parent.width - 78px;
+            height: 100%;
+            text: root.event-text;
+            color: Theme.text;
+            font-size: 13px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Text {
+            x: root.vertical ? 0px : parent.width - 42px;
+            y: root.vertical ? 40px : 0px;
+            width: root.vertical ? parent.width : 34px;
+            height: root.vertical ? 20px : parent.height;
+            text: root.event-time;
+            color: Theme.muted;
+            font-size: 11px;
+            horizontal-alignment: root.vertical ? center : right;
+            vertical-alignment: center;
+        }
+    }
+
+    if !root.event-on && root.clock-on : Text {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        text: root.vertical ? root.clock-short : root.clock-text;
+        color: Theme.text;
+        font-size: root.vertical ? 11px : 16px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
 }
 
 export component IslandWindow inherits Window {
@@ -403,12 +544,13 @@ export component IslandWindow inherits Window {
     in property <bool> confirming;
     in property <string> confirm-text;
     in property <length> card-w: 420px;
-    in property <length> card-h: 192px;
+    in property <length> card-h: 120px;
     in property <bool> expanded;
+    in property <bool> form-open;
     in property <bool> show-error;
     in property <bool> alerting;
-    in property <string> alert-text;
-    in property <int> alert-kind: 1;
+    in property <string> alert-time;
+    in property <string> alert-name;
     in property <bool> event-on;
     in property <string> event-text;
     in property <string> event-time;
@@ -417,9 +559,7 @@ export component IslandWindow inherits Window {
     in property <bool> error-good;
     in property <bool> clock-on;
     in property <string> clock-text;
-    in property <bool> can-prev: false;
-    in property <bool> can-next: false;
-    in property <int> glow: 6;
+    in property <string> clock-short;
     in property <[TodoRow]> todos;
     in property <[AlarmRow]> alarms;
     in property <[TempRow]> temps;
@@ -438,6 +578,8 @@ export component IslandWindow inherits Window {
     callback submit-note() -> bool;
     callback submit-todo() -> bool;
     callback submit-alarm() -> bool;
+    pure callback preview-todo(string) -> string;
+    pure callback preview-alarm(string) -> string;
     callback dismiss();
     callback typed();
     callback alert-done();
@@ -445,6 +587,7 @@ export component IslandWindow inherits Window {
     callback item-clicked(string);
     callback copy-temp(int);
     callback select-mode(int);
+    callback toggle-form();
     callback set-repeat(int);
     callback pick-day(int);
     callback detail-edited();
@@ -452,8 +595,6 @@ export component IslandWindow inherits Window {
     callback detail-delete();
     callback detail-cancel();
     callback confirm-delete(bool);
-    callback toggle-clock();
-    callback page-step(int);
 
     width: 640px;
     height: 460px;
@@ -461,17 +602,21 @@ export component IslandWindow inherits Window {
     no-frame: true;
     always-on-top: true;
     title: "Peeky";
+    default-font-family: "Segoe UI Variable";
+    default-font-size: 13px;
+    forward-focus: card-scope;
 
+    property <bool> horizontal: root.edge-id == 0 || root.edge-id == 1;
     property <bool> alarm-extra: root.repeat-id != 1;
     property <bool> alarm-days: root.repeat-id == 0 || root.repeat-id == 2;
+    property <bool> main-body: root.expanded && !root.alerting && !root.detail-on && !root.confirming;
+    property <bool> detail-body: root.expanded && !root.alerting && root.detail-on && !root.confirming;
+    property <bool> confirm-body: root.expanded && !root.alerting && root.confirming;
+    property <length> form-h: !root.form-open ? 0px : root.mode-id == 0 ? 110px : root.mode-id == 1 ? (root.alarm-extra ? 190px : 150px) : root.mode-id == 2 ? 52px : 124px;
+    property <length> list-y: 60px + (root.form-open ? root.form-h + 12px : 0px);
+    property <length> list-h: max(0px, root.card-h - root.list-y - 16px);
     property <int> rows: root.mode-id == 0 ? root.todos.length : root.mode-id == 1 ? root.alarms.length : root.mode-id == 2 ? root.temps.length : root.notes.length;
-    property <length> list-h: root.rows == 0 ? 36px : min(root.rows, 5) * 36px;
-    property <length> list-y: root.mode-id == 0 ? 166px : root.mode-id == 1 ? (root.alarm-extra ? 242px : 200px) : root.mode-id == 3 ? 192px : 122px;
-    property <length> error-y: root.mode-id == 0 ? 144px : root.mode-id == 1 ? (root.alarm-extra ? 220px : 178px) : root.mode-id == 3 ? 170px : 100px;
-    property <bool> paged: root.can-prev || root.can-next;
-    property <bool> form-visible: root.expanded && !root.alerting;
-    property <bool> form-body: root.form-visible && !root.detail-on && !root.confirming;
-    property <length> notch-radius: root.expanded ? 26px : 16px;
+    property <bool> pulse-on: true;
 
     Timer {
         interval: 1s;
@@ -479,1035 +624,882 @@ export component IslandWindow inherits Window {
         triggered => { root.tick(); }
     }
 
-    Rectangle {
-        x: root.edge-id == 2 ? 0px : root.edge-id == 3 ? parent.width - self.width : (parent.width - self.width) / 2;
-        y: root.edge-id == 0 ? 0px : root.edge-id == 1 ? parent.height - self.height : (parent.height - self.height) / 2;
-        width: root.expanded ? root.card-w : ((root.clock-on || root.event-on) ? 220px : 120px);
-        height: root.expanded ? root.card-h : 32px;
-        border-top-left-radius: (root.edge-id == 0 || root.edge-id == 2) ? 0px : root.notch-radius;
-        border-top-right-radius: (root.edge-id == 0 || root.edge-id == 3) ? 0px : root.notch-radius;
-        border-bottom-left-radius: (root.edge-id == 1 || root.edge-id == 2) ? 0px : root.notch-radius;
-        border-bottom-right-radius: (root.edge-id == 1 || root.edge-id == 3) ? 0px : root.notch-radius;
-        background: #0e1014;
-        drop-shadow-blur: root.glow * 1px;
-        drop-shadow-color: Theme.glow;
+    Timer {
+        interval: 650ms;
+        running: root.alerting && Theme.motion;
+        triggered => { root.pulse-on = !root.pulse-on; }
+    }
 
-        // Shoulder cekung di kedua ujung pertemuan kartu dengan tepi layar.
-        if root.edge-id == 0 : Rectangle {
-            x: 0; y: 0; width: 100%; height: 100%; background: transparent;
-            NotchFlare { x: -12px; y: 0; shape: 0; fill: #0e1014; }
-            NotchFlare { x: parent.width; y: 0; shape: 1; fill: #0e1014; }
-        }
-        if root.edge-id == 1 : Rectangle {
-            x: 0; y: 0; width: 100%; height: 100%; background: transparent;
-            NotchFlare { x: -12px; y: parent.height - 12px; shape: 2; fill: #0e1014; }
-            NotchFlare { x: parent.width; y: parent.height - 12px; shape: 3; fill: #0e1014; }
-        }
-        if root.edge-id == 2 : Rectangle {
-            x: 0; y: 0; width: 100%; height: 100%; background: transparent;
-            NotchFlare { x: 0; y: -12px; shape: 3; fill: #0e1014; }
-            NotchFlare { x: 0; y: parent.height; shape: 1; fill: #0e1014; }
-        }
-        if root.edge-id == 3 : Rectangle {
-            x: 0; y: 0; width: 100%; height: 100%; background: transparent;
-            NotchFlare { x: parent.width - 12px; y: -12px; shape: 2; fill: #0e1014; }
-            NotchFlare { x: parent.width - 12px; y: parent.height; shape: 0; fill: #0e1014; }
+    card-scope := FocusScope {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.dismiss();
+                return accept;
+            }
+            return reject;
         }
 
-        animate width, height, border-top-left-radius, border-top-right-radius, border-bottom-left-radius, border-bottom-right-radius {
-            duration: 200ms;
-            easing: ease-in-out;
-        }
+        card := Rectangle {
+            x: root.edge-id == 2 ? 0px : root.edge-id == 3 ? parent.width - self.width : (parent.width - self.width) / 2;
+            y: root.edge-id == 0 ? 0px : root.edge-id == 1 ? parent.height - self.height : (parent.height - self.height) / 2;
+            width: root.expanded ? root.card-w : (root.horizontal ? 200px : 32px);
+            height: root.expanded ? root.card-h : (root.horizontal ? 32px : 120px);
+            border-top-left-radius: (root.edge-id == 0 || root.edge-id == 2) ? 0px : Theme.r-lg;
+            border-top-right-radius: (root.edge-id == 0 || root.edge-id == 3) ? 0px : Theme.r-lg;
+            border-bottom-left-radius: (root.edge-id == 1 || root.edge-id == 2) ? 0px : Theme.r-lg;
+            border-bottom-right-radius: (root.edge-id == 1 || root.edge-id == 3) ? 0px : Theme.r-lg;
+            background: Theme.bg;
+            clip: true;
 
-        HorizontalLayout {
-            x: 20px;
-            y: 14px;
-            width: parent.width - 40px;
-            height: 34px;
-            alignment: start;
-            spacing: 6px;
-            opacity: root.form-body ? 1 : 0;
-
-            Chip {
-                width: (parent.width - 24px) / 5;
-                icon: 1;
-                active: root.mode-id == 1;
-                clicked => { root.select-mode(1); }
-            }
-            Chip {
-                width: (parent.width - 24px) / 5;
-                icon: 0;
-                active: root.mode-id == 0;
-                clicked => { root.select-mode(0); }
-            }
-            Chip {
-                width: (parent.width - 24px) / 5;
-                icon: 2;
-                active: root.mode-id == 2;
-                clicked => { root.select-mode(2); }
-            }
-            Chip {
-                width: (parent.width - 24px) / 5;
-                icon: 12;
-                active: root.mode-id == 3;
-                clicked => { root.select-mode(3); }
-            }
-            Chip {
-                width: (parent.width - 24px) / 5;
-                icon: 3;
-                active: root.clock-on;
-                clicked => { root.toggle-clock(); }
-            }
-        }
-
-        // Pengingat dekat waktu di pil ringkas (menggantikan jam selama tampil).
-        if !root.expanded && root.event-on : Rectangle {
-            x: 0;
-            y: 0;
-            width: 100%;
-            height: 100%;
-
-            KindIcon {
-                x: 16px;
-                y: 7px;
-                width: 18px;
-                height: 18px;
-                kind: root.event-kind;
+            animate width, height, border-top-left-radius, border-top-right-radius, border-bottom-left-radius, border-bottom-right-radius {
+                duration: Theme.motion ? (root.expanded ? 280ms : 200ms) : 0ms;
+                easing: cubic-bezier(0.32, 0.72, 0, 1);
             }
 
-            Text {
-                x: 42px;
+            // Denyut aksen tipis hanya saat alarm berbunyi.
+            if root.alerting : Rectangle {
+                x: 0;
                 y: 0;
-                width: parent.width - 112px;
-                height: 100%;
-                text: root.event-text;
-                color: Theme.accent-light;
-                font-size: 14px;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-
-            Text {
-                x: parent.width - 62px;
-                y: 0;
-                width: 46px;
-                height: 100%;
-                text: root.event-time;
-                color: #f2f4f8;
-                font-size: 14px;
-                horizontal-alignment: right;
-                vertical-alignment: center;
-            }
-        }
-
-        // Jam berjalan di pil ringkas (aktif lewat tombol Jam di kartu).
-        if !root.expanded && root.clock-on && !root.event-on : Rectangle {
-            x: 0;
-            y: 0;
-            width: 100%;
-            height: 100%;
-
-            Text {
-                text: root.clock-text;
-                color: #f2f4f8;
-                font-family: "Consolas";
-                font-size: 14px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-        }
-
-        // To-do
-        if root.form-body && root.mode-id == 0 : Rectangle {
-            x: 0;
-            y: 0;
-            width: 100%;
-            height: 100%;
-
-            Field {
-                x: 20px;
-                y: 56px;
-                width: parent.width - 40px;
-                text <=> root.todo-name;
-                placeholder: "Task name...";
-                accepted() => root.submit-todo();
-                edited() => { if (root.show-error) { root.typed(); } }
-                cancelled() => { root.dismiss(); }
-                focus-changed(f) => { root.input-focus(f); }
-            }
-
-            Field {
-                x: 20px;
-                y: 100px;
-                width: parent.width - 120px;
-                text <=> root.todo-deadline;
-                placeholder: "Deadline (optional: 30/12 17.00, 17:00, 30m)";
-                accepted() => root.submit-todo();
-                edited() => { if (root.show-error) { root.typed(); } }
-                cancelled() => { root.dismiss(); }
-                focus-changed(f) => { root.input-focus(f); }
-            }
-
-            Rectangle {
-                x: parent.width - 92px;
-                y: 100px;
-                width: 72px;
-                height: 38px;
-                border-radius: 12px;
-                background: Theme.accent;
-
-                IconText {
-                    x: 0;
-                    y: 0;
-                    width: 100%;
-                    height: 100%;
-                    label: "Save";
-                    icon: 8;
-                    icon-color: #ffffff;
-                    icon-size: 13px;
-                    label-size: 14px;
-                }
-
-                save-touch := TouchArea {
-                    clicked => { root.submit-todo(); }
-                }
-            }
-        }
-
-        // Alarm
-        if root.form-body && root.mode-id == 1 : Rectangle {
-            x: 0;
-            y: 0;
-            width: 100%;
-            height: 100%;
-
-            Field {
-                x: 20px;
-                y: 56px;
-                width: parent.width - 40px;
-                text <=> root.alarm-name;
-                placeholder: "Alarm name...";
-                accepted() => root.submit-alarm();
-                edited() => { if (root.show-error) { root.typed(); } }
-                cancelled() => { root.dismiss(); }
-                focus-changed(f) => { root.input-focus(f); }
-            }
-
-            Field {
-                x: 20px;
-                y: 100px;
-                width: parent.width - 120px;
-                text <=> root.alarm-time;
-                placeholder: "Time (17.00 or 25m)";
-                accepted() => root.submit-alarm();
-                edited() => { if (root.show-error) { root.typed(); } }
-                cancelled() => { root.dismiss(); }
-                focus-changed(f) => { root.input-focus(f); }
-            }
-
-            Rectangle {
-                x: parent.width - 92px;
-                y: 100px;
-                width: 72px;
-                height: 38px;
-                border-radius: 12px;
-                background: Theme.accent;
-
-                IconText {
-                    x: 0;
-                    y: 0;
-                    width: 100%;
-                    height: 100%;
-                    label: "Set";
-                    icon: 8;
-                    icon-color: #ffffff;
-                    icon-size: 13px;
-                    label-size: 14px;
-                }
-
-                set-touch := TouchArea {
-                    clicked => { root.submit-alarm(); }
-                }
-            }
-
-            HorizontalLayout {
-                x: 20px;
-                y: 146px;
-                width: parent.width - 40px;
-                height: 28px;
-                spacing: 6px;
-
-                SmallChip {
-                    width: (parent.width - 18px) / 4;
-                    label: "Once";
-                    icon: 4;
-                    active: root.repeat-id == 0;
-                    clicked => { root.set-repeat(0); }
-                }
-                SmallChip {
-                    width: (parent.width - 18px) / 4;
-                    label: "Everyday";
-                    icon: 5;
-                    active: root.repeat-id == 1;
-                    clicked => { root.set-repeat(1); }
-                }
-                SmallChip {
-                    width: (parent.width - 18px) / 4;
-                    label: "Weekly";
-                    icon: 6;
-                    active: root.repeat-id == 2;
-                    clicked => { root.set-repeat(2); }
-                }
-                SmallChip {
-                    width: (parent.width - 18px) / 4;
-                    label: "Custom";
-                    icon: 7;
-                    active: root.repeat-id == 3;
-                    clicked => { root.set-repeat(3); }
-                }
-            }
-
-            if root.alarm-days : HorizontalLayout {
-                x: 20px;
-                y: 180px;
-                width: parent.width - 40px;
-                height: 28px;
-                spacing: 6px;
-
-                DayChip { width: (parent.width - 36px) / 7; label: "Mon"; active: root.day-idx == 0; clicked => { root.pick-day(0); } }
-                DayChip { width: (parent.width - 36px) / 7; label: "Tue"; active: root.day-idx == 1; clicked => { root.pick-day(1); } }
-                DayChip { width: (parent.width - 36px) / 7; label: "Wed"; active: root.day-idx == 2; clicked => { root.pick-day(2); } }
-                DayChip { width: (parent.width - 36px) / 7; label: "Thu"; active: root.day-idx == 3; clicked => { root.pick-day(3); } }
-                DayChip { width: (parent.width - 36px) / 7; label: "Fri"; active: root.day-idx == 4; clicked => { root.pick-day(4); } }
-                DayChip { width: (parent.width - 36px) / 7; label: "Sat"; active: root.day-idx == 5; clicked => { root.pick-day(5); } }
-                DayChip { width: (parent.width - 36px) / 7; label: "Sun"; active: root.day-idx == 6; clicked => { root.pick-day(6); } }
-            }
-
-            if root.repeat-id == 3 : Field {
-                x: 20px;
-                y: 176px;
-                width: 180px;
-                height: 34px;
-                text <=> root.alarm-date;
-                placeholder: "Date (30 12)";
-                accepted() => root.submit-alarm();
-                edited() => { if (root.show-error) { root.typed(); } }
-                cancelled() => { root.dismiss(); }
-                focus-changed(f) => { root.input-focus(f); }
-            }
-        }
-
-        // Clipboard
-        if root.form-body && root.mode-id == 2 : Rectangle {
-            x: 0;
-            y: 0;
-            width: 100%;
-            height: 100%;
-
-            Field {
-                x: 20px;
-                y: 56px;
-                width: parent.width - 40px;
-                text <=> root.query;
-                placeholder: "Temporary text...";
-                accepted() => root.submit-temp();
-                edited() => { if (root.show-error) { root.typed(); } }
-                cancelled() => { root.dismiss(); }
-                focus-changed(f) => { root.input-focus(f); }
-            }
-        }
-
-        // Notes
-        if root.form-body && root.mode-id == 3 : Rectangle {
-            x: 0;
-            y: 0;
-            width: 100%;
-            height: 100%;
-
-            Field {
-                x: 20px;
-                y: 56px;
-                width: parent.width - 120px;
-                text <=> root.note-title;
-                placeholder: "Title (optional)";
-                accepted() => root.submit-note();
-                edited() => { if (root.show-error) { root.typed(); } }
-                cancelled() => { root.dismiss(); }
-                focus-changed(f) => { root.input-focus(f); }
-            }
-
-            NoteInput {
-                x: 20px;
-                y: 100px;
-                width: parent.width - 40px;
-                height: 64px;
-                text <=> root.note-text;
-                placeholder: "Write a note...";
-                changed => { if (root.show-error) { root.typed(); } }
-                cancelled => { root.dismiss(); }
-            }
-
-            Rectangle {
-                x: parent.width - 92px;
-                y: 56px;
-                width: 72px;
-                height: 38px;
-                border-radius: 12px;
-                background: Theme.accent;
-
-                IconText {
-                    x: 0;
-                    y: 0;
-                    width: 100%;
-                    height: 100%;
-                    label: "Save";
-                    icon: 8;
-                    icon-color: #ffffff;
-                    icon-size: 13px;
-                    label-size: 14px;
-                }
-
-                note-save-touch := TouchArea {
-                    clicked => { root.submit-note(); }
-                }
-            }
-        }
-
-        Text {
-            x: 20px;
-            y: root.error-y;
-            width: parent.width - 40px;
-            height: 18px;
-            text: root.error-text;
-            color: root.error-good ? #34d399 : #f87171;
-            font-size: 12px;
-            horizontal-alignment: left;
-            vertical-alignment: center;
-            opacity: root.show-error && root.form-body ? 1 : 0;
-
-            animate opacity {
-                duration: 120ms;
-            }
-        }
-
-        // Daftar To-do
-        if root.form-body && root.mode-id == 0 : Rectangle {
-            x: 20px;
-            y: root.list-y;
-            width: parent.width - 40px;
-            height: root.list-h;
-
-            Text {
-                visible: root.todos.length == 0;
                 width: 100%;
                 height: 100%;
-                text: "No tasks yet. Add one above.";
-                color: #9ca3af;
-                font-size: 15px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+                border-width: 2px;
+                border-color: Theme.accent;
+                border-top-left-radius: (root.edge-id == 0 || root.edge-id == 2) ? 0px : Theme.r-lg;
+                border-top-right-radius: (root.edge-id == 0 || root.edge-id == 3) ? 0px : Theme.r-lg;
+                border-bottom-left-radius: (root.edge-id == 1 || root.edge-id == 2) ? 0px : Theme.r-lg;
+                border-bottom-right-radius: (root.edge-id == 1 || root.edge-id == 3) ? 0px : Theme.r-lg;
+                opacity: root.pulse-on ? 0.85 : 0.25;
+                animate opacity { duration: Theme.motion ? 600ms : 0ms; easing: ease-in-out; }
             }
 
-            PagerButton {
+            // Pil ringkas: 200×32 (atas/bawah) atau 120×32 diputar (kiri/kanan).
+            if !root.expanded : Rectangle {
                 x: 0;
-                y: (parent.height - 34px) / 2;
-                visible: root.paged;
-                enabled: root.can-prev;
-                clicked => { root.page-step(-1); }
-            }
-            PagerButton {
-                x: parent.width - 24px;
-                y: (parent.height - 34px) / 2;
-                right: true;
-                visible: root.paged;
-                enabled: root.can-next;
-                clicked => { root.page-step(1); }
-            }
+                y: 0;
+                width: 100%;
+                height: 100%;
+                background: transparent;
+                clip: true;
 
-            for row[i] in root.todos : Rectangle {
-                x: root.paged ? 32px : 0px;
-                y: i * 36px;
-                width: parent.width - (root.paged ? 64px : 0px);
-                height: 34px;
-                border-radius: 10px;
-                background: row-touch.pressed ? #11141a : #1b1f27;
-
-                KindIcon {
-                    x: 12px;
-                    y: 9px;
-                    width: 16px;
-                    height: 16px;
-                    kind: 0;
+                if root.horizontal : CompactContent {
+                    x: 0;
+                    y: 0;
+                    width: 200px;
+                    height: 32px;
+                    event-on: root.event-on;
+                    event-text: root.event-text;
+                    event-time: root.event-time;
+                    event-kind: root.event-kind;
+                    clock-on: root.clock-on;
+                    clock-text: root.clock-text;
+                    clock-short: root.clock-short;
                 }
 
-                Text {
-                    x: 36px;
+                if !root.horizontal : CompactContent {
+                    x: 0;
                     y: 0;
-                    width: parent.width - 126px;
-                    height: 100%;
-                    text: row.text;
-                    color: #f2f4f8;
-                    font-size: 15px;
-                    vertical-alignment: center;
-                    overflow: elide;
+                    width: 32px;
+                    height: 120px;
+                    vertical: true;
+                    event-on: root.event-on;
+                    event-text: root.event-text;
+                    event-time: root.event-time;
+                    event-kind: root.event-kind;
+                    clock-on: root.clock-on;
+                    clock-text: root.clock-text;
+                    clock-short: root.clock-short;
                 }
 
-                Text {
-                    x: parent.width - 90px;
+                if root.event-on : Tooltip { text: @markdown("\{root.event-text}"); }
+            }
+
+            // Isi kartu terbuka: memudar masuk setelah bentuk mulai melebar.
+            content := Rectangle {
+                x: 0;
+                y: 0;
+                width: 100%;
+                height: 100%;
+                background: transparent;
+                visible: root.expanded;
+                opacity: root.expanded ? 1 : 0;
+                animate opacity {
+                    duration: Theme.motion ? 120ms : 0ms;
+                    delay: root.expanded && Theme.motion ? 120ms : 0ms;
+                    easing: ease-out;
+                }
+
+                // Top bar: 4 tab ikon + tombol tambah.
+                if root.main-body : Rectangle {
+                    x: 16px;
+                    y: 16px;
+                    width: 388px;
+                    height: 32px;
+                    background: transparent;
+
+                    IconButton {
+                        x: 0;
+                        y: 0;
+                        icon: 1;
+                        active: root.mode-id == 1;
+                        label: "Alarm";
+                        clicked => { root.select-mode(1); }
+                    }
+                    IconButton {
+                        x: 36px;
+                        y: 0;
+                        icon: 0;
+                        active: root.mode-id == 0;
+                        label: "To-do";
+                        clicked => { root.select-mode(0); }
+                    }
+                    IconButton {
+                        x: 72px;
+                        y: 0;
+                        icon: 2;
+                        active: root.mode-id == 2;
+                        label: "Clipboard";
+                        clicked => { root.select-mode(2); }
+                    }
+                    IconButton {
+                        x: 108px;
+                        y: 0;
+                        icon: 12;
+                        active: root.mode-id == 3;
+                        label: "Notes";
+                        clicked => { root.select-mode(3); }
+                    }
+                    IconButton {
+                        x: parent.width - 32px;
+                        y: 0;
+                        icon: 13;
+                        active: root.form-open;
+                        label: root.form-open ? "Close form" : "Add";
+                        clicked => { root.toggle-form(); }
+                    }
+                }
+
+                // Form To-do
+                if root.main-body && root.form-open && root.mode-id == 0 : Rectangle {
+                    x: 0;
                     y: 0;
-                    width: 78px;
+                    width: 100%;
                     height: 100%;
-                    text: row.due;
-                    color: row.overdue ? #f87171 : #9ca3af;
-                    font-size: 13px;
+                    background: transparent;
+
+                    Field {
+                        x: 16px;
+                        y: 60px;
+                        width: 388px;
+                        text <=> root.todo-name;
+                        placeholder: "Task name...";
+                        accepted() => root.submit-todo();
+                        edited() => { if (root.show-error) { root.typed(); } }
+                        cancelled() => { root.dismiss(); }
+                        focus-changed(f) => { root.input-focus(f); }
+                    }
+
+                    Field {
+                        x: 16px;
+                        y: 100px;
+                        width: 304px;
+                        text <=> root.todo-deadline;
+                        placeholder: "Deadline (30/12 17.00, 17:00, 30m)";
+                        accepted() => root.submit-todo();
+                        edited() => { if (root.show-error) { root.typed(); } }
+                        cancelled() => { root.dismiss(); }
+                        focus-changed(f) => { root.input-focus(f); }
+                    }
+
+                    TextButton {
+                        x: 328px;
+                        y: 100px;
+                        width: 76px;
+                        label: "Save";
+                        tone: 0;
+                        clicked => { root.submit-todo(); }
+                    }
+
+                    Text {
+                        x: 16px;
+                        y: 136px;
+                        width: 304px;
+                        height: 14px;
+                        text: root.todo-deadline == "" ? "" : root.preview-todo(root.todo-deadline);
+                        color: Theme.muted;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        x: 16px;
+                        y: 154px;
+                        width: 388px;
+                        height: 16px;
+                        text: root.error-text;
+                        color: Theme.danger;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        opacity: root.show-error ? 1 : 0;
+                    }
+                }
+
+                // Form Alarm
+                if root.main-body && root.form-open && root.mode-id == 1 : Rectangle {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    background: transparent;
+
+                    Field {
+                        x: 16px;
+                        y: 60px;
+                        width: 388px;
+                        text <=> root.alarm-name;
+                        placeholder: "Alarm name...";
+                        accepted() => root.submit-alarm();
+                        edited() => { if (root.show-error) { root.typed(); } }
+                        cancelled() => { root.dismiss(); }
+                        focus-changed(f) => { root.input-focus(f); }
+                    }
+
+                    Field {
+                        x: 16px;
+                        y: 100px;
+                        width: 304px;
+                        text <=> root.alarm-time;
+                        placeholder: "Time (17.00 or 25m)";
+                        accepted() => root.submit-alarm();
+                        edited() => { if (root.show-error) { root.typed(); } }
+                        cancelled() => { root.dismiss(); }
+                        focus-changed(f) => { root.input-focus(f); }
+                    }
+
+                    TextButton {
+                        x: 328px;
+                        y: 100px;
+                        width: 76px;
+                        label: "Set";
+                        tone: 0;
+                        clicked => { root.submit-alarm(); }
+                    }
+
+                    Text {
+                        x: 16px;
+                        y: 136px;
+                        width: 304px;
+                        height: 14px;
+                        text: root.alarm-time == "" ? "" : root.preview-alarm(root.alarm-time);
+                        color: Theme.muted;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    SmallChip {
+                        x: 16px;
+                        y: 158px;
+                        width: 94px;
+                        label: "Once";
+                        active: root.repeat-id == 0;
+                        clicked => { root.set-repeat(0); }
+                    }
+                    SmallChip {
+                        x: 114px;
+                        y: 158px;
+                        width: 94px;
+                        label: "Everyday";
+                        active: root.repeat-id == 1;
+                        clicked => { root.set-repeat(1); }
+                    }
+                    SmallChip {
+                        x: 212px;
+                        y: 158px;
+                        width: 94px;
+                        label: "Weekly";
+                        active: root.repeat-id == 2;
+                        clicked => { root.set-repeat(2); }
+                    }
+                    SmallChip {
+                        x: 310px;
+                        y: 158px;
+                        width: 94px;
+                        label: "Custom";
+                        active: root.repeat-id == 3;
+                        clicked => { root.set-repeat(3); }
+                    }
+
+                    if root.alarm-extra && root.alarm-days : Rectangle {
+                        x: 16px;
+                        y: 198px;
+                        width: 388px;
+                        height: 32px;
+                        background: transparent;
+
+                        SmallChip { x: 0; y: 0; width: 52px; label: "Mon"; active: root.day-idx == 0; clicked => { root.pick-day(0); } }
+                        SmallChip { x: 56px; y: 0; width: 52px; label: "Tue"; active: root.day-idx == 1; clicked => { root.pick-day(1); } }
+                        SmallChip { x: 112px; y: 0; width: 52px; label: "Wed"; active: root.day-idx == 2; clicked => { root.pick-day(2); } }
+                        SmallChip { x: 168px; y: 0; width: 52px; label: "Thu"; active: root.day-idx == 3; clicked => { root.pick-day(3); } }
+                        SmallChip { x: 224px; y: 0; width: 52px; label: "Fri"; active: root.day-idx == 4; clicked => { root.pick-day(4); } }
+                        SmallChip { x: 280px; y: 0; width: 52px; label: "Sat"; active: root.day-idx == 5; clicked => { root.pick-day(5); } }
+                        SmallChip { x: 336px; y: 0; width: 52px; label: "Sun"; active: root.day-idx == 6; clicked => { root.pick-day(6); } }
+                    }
+
+                    if root.alarm-extra && !root.alarm-days : Field {
+                        x: 16px;
+                        y: 198px;
+                        width: 180px;
+                        text <=> root.alarm-date;
+                        placeholder: "Date (30 12)";
+                        accepted() => root.submit-alarm();
+                        edited() => { if (root.show-error) { root.typed(); } }
+                        cancelled() => { root.dismiss(); }
+                        focus-changed(f) => { root.input-focus(f); }
+                    }
+
+                    Text {
+                        x: 16px;
+                        y: root.alarm-extra ? 234px : 194px;
+                        width: 388px;
+                        height: 16px;
+                        text: root.error-text;
+                        color: Theme.danger;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        opacity: root.show-error ? 1 : 0;
+                    }
+                }
+
+                // Form Clipboard
+                if root.main-body && root.form-open && root.mode-id == 2 : Rectangle {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    background: transparent;
+
+                    Field {
+                        x: 16px;
+                        y: 60px;
+                        width: 388px;
+                        text <=> root.query;
+                        placeholder: "Temporary text...";
+                        accepted() => root.submit-temp();
+                        edited() => { if (root.show-error) { root.typed(); } }
+                        cancelled() => { root.dismiss(); }
+                        focus-changed(f) => { root.input-focus(f); }
+                    }
+
+                    Text {
+                        x: 16px;
+                        y: 96px;
+                        width: 388px;
+                        height: 16px;
+                        text: root.error-text;
+                        color: Theme.danger;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        opacity: root.show-error ? 1 : 0;
+                    }
+                }
+
+                // Form Notes
+                if root.main-body && root.form-open && root.mode-id == 3 : Rectangle {
+                    x: 0;
+                    y: 0;
+                    width: 100%;
+                    height: 100%;
+                    background: transparent;
+
+                    Field {
+                        x: 16px;
+                        y: 60px;
+                        width: 304px;
+                        text <=> root.note-title;
+                        placeholder: "Title (optional)";
+                        accepted() => root.submit-note();
+                        edited() => { if (root.show-error) { root.typed(); } }
+                        cancelled() => { root.dismiss(); }
+                        focus-changed(f) => { root.input-focus(f); }
+                    }
+
+                    TextButton {
+                        x: 328px;
+                        y: 60px;
+                        width: 76px;
+                        label: "Save";
+                        tone: 0;
+                        clicked => { root.submit-note(); }
+                    }
+
+                    NoteInput {
+                        x: 16px;
+                        y: 100px;
+                        width: 388px;
+                        height: 64px;
+                        text <=> root.note-text;
+                        placeholder: "Write a note...";
+                        changed => { if (root.show-error) { root.typed(); } }
+                        cancelled => { root.dismiss(); }
+                        focus-changed(f) => { root.input-focus(f); }
+                    }
+
+                    Text {
+                        x: 16px;
+                        y: 168px;
+                        width: 388px;
+                        height: 16px;
+                        text: root.error-text;
+                        color: Theme.danger;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        opacity: root.show-error ? 1 : 0;
+                    }
+                }
+
+                // Pesan singkat di luar form (mis. "Copied"), di ruang top bar.
+                if root.main-body && !root.form-open && root.show-error : Text {
+                    x: 164px;
+                    y: 16px;
+                    width: 200px;
+                    height: 32px;
+                    text: root.error-text;
+                    color: root.error-good ? Theme.accent : Theme.danger;
+                    font-size: 11px;
                     horizontal-alignment: right;
                     vertical-alignment: center;
-                }
-
-                row-touch := TouchArea {
-                    clicked => { root.item-clicked(row.id); }
-                }
-            }
-        }
-
-        // Daftar Alarm
-        if root.form-body && root.mode-id == 1 : Rectangle {
-            x: 20px;
-            y: root.list-y;
-            width: parent.width - 40px;
-            height: root.list-h;
-
-            Text {
-                visible: root.alarms.length == 0;
-                width: 100%;
-                height: 100%;
-                text: "No alarms yet. Set one above.";
-                color: #9ca3af;
-                font-size: 15px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-
-            PagerButton {
-                x: 0;
-                y: (parent.height - 34px) / 2;
-                visible: root.paged;
-                enabled: root.can-prev;
-                clicked => { root.page-step(-1); }
-            }
-            PagerButton {
-                x: parent.width - 24px;
-                y: (parent.height - 34px) / 2;
-                right: true;
-                visible: root.paged;
-                enabled: root.can-next;
-                clicked => { root.page-step(1); }
-            }
-
-            for row[i] in root.alarms : Rectangle {
-                x: root.paged ? 32px : 0px;
-                y: i * 36px;
-                width: parent.width - (root.paged ? 64px : 0px);
-                height: 34px;
-                border-radius: 10px;
-                background: alarm-touch.pressed ? #11141a : #1b1f27;
-
-                KindIcon {
-                    x: 12px;
-                    y: 9px;
-                    width: 16px;
-                    height: 16px;
-                    kind: 1;
-                }
-
-                Text {
-                    x: 36px;
-                    y: 0;
-                    width: parent.width - 168px;
-                    height: 100%;
-                    text: row.text;
-                    color: #f2f4f8;
-                    font-size: 15px;
-                    vertical-alignment: center;
                     overflow: elide;
                 }
 
-                Text {
-                    x: parent.width - 132px;
-                    y: 0;
-                    width: 120px;
-                    height: 100%;
-                    text: row.detail;
-                    color: #9ca3af;
-                    font-size: 13px;
-                    horizontal-alignment: right;
-                    vertical-alignment: center;
+                // Daftar To-do
+                if root.main-body && root.mode-id == 0 : Rectangle {
+                    x: 16px;
+                    y: root.list-y;
+                    width: 388px;
+                    height: root.list-h;
+                    background: transparent;
+                    clip: true;
+
+                    if root.todos.length == 0 : Text {
+                        x: 0;
+                        y: 0;
+                        width: 100%;
+                        height: 36px;
+                        text: "No tasks yet. Press + to add one.";
+                        color: Theme.muted;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    todo-flick := Flickable {
+                        x: 0;
+                        y: 0;
+                        width: 100%;
+                        height: 100%;
+                        content-width: self.width;
+                        content-height: root.todos.length * 36px;
+
+                        for row[i] in root.todos : ListRow {
+                            y: i * 36px;
+                            width: parent.width - (todo-flick.content-height > todo-flick.height ? 6px : 0px);
+                            title: row.text;
+                            meta: row.due;
+                            overdue: row.overdue;
+                            clicked => { root.item-clicked(row.id); }
+                        }
+                    }
+
+                    if todo-flick.content-height > todo-flick.height : Rectangle {
+                        x: parent.width - 2px;
+                        y: (-todo-flick.content-y / max(1px, todo-flick.content-height - todo-flick.height)) * (todo-flick.height - self.height);
+                        width: 2px;
+                        height: max(18px, todo-flick.height * todo-flick.height / max(todo-flick.height, todo-flick.content-height));
+                        border-radius: 1px;
+                        background: Theme.muted.with-alpha(0.6);
+                    }
                 }
 
-                alarm-touch := TouchArea {
-                    clicked => { root.item-clicked(row.id); }
-                }
-            }
-        }
+                // Daftar Alarm
+                if root.main-body && root.mode-id == 1 : Rectangle {
+                    x: 16px;
+                    y: root.list-y;
+                    width: 388px;
+                    height: root.list-h;
+                    background: transparent;
+                    clip: true;
 
-        // Daftar Clipboard
-        if root.form-body && root.mode-id == 2 : Rectangle {
-            x: 20px;
-            y: root.list-y;
-            width: parent.width - 40px;
-            height: root.list-h;
+                    if root.alarms.length == 0 : Text {
+                        x: 0;
+                        y: 0;
+                        width: 100%;
+                        height: 36px;
+                        text: "No alarms yet. Press + to set one.";
+                        color: Theme.muted;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
 
-            Text {
-                visible: root.temps.length == 0;
-                width: 100%;
-                height: 100%;
-                text: "No temporary text yet. Type above to save it.";
-                color: #9ca3af;
-                font-size: 15px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
+                    alarm-flick := Flickable {
+                        x: 0;
+                        y: 0;
+                        width: 100%;
+                        height: 100%;
+                        content-width: self.width;
+                        content-height: root.alarms.length * 36px;
 
-            PagerButton {
-                x: 0;
-                y: (parent.height - 34px) / 2;
-                visible: root.paged;
-                enabled: root.can-prev;
-                clicked => { root.page-step(-1); }
-            }
-            PagerButton {
-                x: parent.width - 24px;
-                y: (parent.height - 34px) / 2;
-                right: true;
-                visible: root.paged;
-                enabled: root.can-next;
-                clicked => { root.page-step(1); }
-            }
+                        for row[i] in root.alarms : ListRow {
+                            y: i * 36px;
+                            width: parent.width - (alarm-flick.content-height > alarm-flick.height ? 6px : 0px);
+                            title: row.text;
+                            meta: row.detail;
+                            clicked => { root.item-clicked(row.id); }
+                        }
+                    }
 
-            for row[i] in root.temps : Rectangle {
-                x: root.paged ? 32px : 0px;
-                y: i * 36px;
-                width: parent.width - (root.paged ? 64px : 0px);
-                height: 34px;
-                border-radius: 10px;
-                background: temp-touch.pressed ? #11141a : #1b1f27;
-
-                KindIcon {
-                    x: 12px;
-                    y: 9px;
-                    width: 16px;
-                    height: 16px;
-                    kind: 2;
+                    if alarm-flick.content-height > alarm-flick.height : Rectangle {
+                        x: parent.width - 2px;
+                        y: (-alarm-flick.content-y / max(1px, alarm-flick.content-height - alarm-flick.height)) * (alarm-flick.height - self.height);
+                        width: 2px;
+                        height: max(18px, alarm-flick.height * alarm-flick.height / max(alarm-flick.height, alarm-flick.content-height));
+                        border-radius: 1px;
+                        background: Theme.muted.with-alpha(0.6);
+                    }
                 }
 
-                Text {
-                    x: 36px;
-                    y: 0;
-                    width: parent.width - 48px;
-                    height: 100%;
-                    text: row.text;
-                    color: #f2f4f8;
-                    font-size: 15px;
-                    vertical-alignment: center;
-                    overflow: elide;
+                // Daftar Clipboard
+                if root.main-body && root.mode-id == 2 : Rectangle {
+                    x: 16px;
+                    y: root.list-y;
+                    width: 388px;
+                    height: root.list-h;
+                    background: transparent;
+                    clip: true;
+
+                    if root.temps.length == 0 : Text {
+                        x: 0;
+                        y: 0;
+                        width: 100%;
+                        height: 36px;
+                        text: "Nothing saved yet. Press + to keep text for a moment.";
+                        color: Theme.muted;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    temp-flick := Flickable {
+                        x: 0;
+                        y: 0;
+                        width: 100%;
+                        height: 100%;
+                        content-width: self.width;
+                        content-height: root.temps.length * 36px;
+
+                        for row[i] in root.temps : ListRow {
+                            y: i * 36px;
+                            width: parent.width - (temp-flick.content-height > temp-flick.height ? 6px : 0px);
+                            title: row.text;
+                            clicked => { root.copy-temp(i); }
+                        }
+                    }
+
+                    if temp-flick.content-height > temp-flick.height : Rectangle {
+                        x: parent.width - 2px;
+                        y: (-temp-flick.content-y / max(1px, temp-flick.content-height - temp-flick.height)) * (temp-flick.height - self.height);
+                        width: 2px;
+                        height: max(18px, temp-flick.height * temp-flick.height / max(temp-flick.height, temp-flick.content-height));
+                        border-radius: 1px;
+                        background: Theme.muted.with-alpha(0.6);
+                    }
                 }
 
-                temp-touch := TouchArea {
-                    clicked => { root.copy-temp(i); }
-                }
-            }
-        }
+                // Daftar Notes
+                if root.main-body && root.mode-id == 3 : Rectangle {
+                    x: 16px;
+                    y: root.list-y;
+                    width: 388px;
+                    height: root.list-h;
+                    background: transparent;
+                    clip: true;
 
-        // Daftar Notes
-        if root.form-body && root.mode-id == 3 : Rectangle {
-            x: 20px;
-            y: root.list-y;
-            width: parent.width - 40px;
-            height: root.list-h;
+                    if root.notes.length == 0 : Text {
+                        x: 0;
+                        y: 0;
+                        width: 100%;
+                        height: 36px;
+                        text: "No notes yet. Press + to write one.";
+                        color: Theme.muted;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
 
-            Text {
-                visible: root.notes.length == 0;
-                width: 100%;
-                height: 100%;
-                text: "No notes yet. Write one above.";
-                color: #9ca3af;
-                font-size: 15px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
+                    note-flick := Flickable {
+                        x: 0;
+                        y: 0;
+                        width: 100%;
+                        height: 100%;
+                        content-width: self.width;
+                        content-height: root.notes.length * 36px;
 
-            PagerButton {
-                x: 0;
-                y: (parent.height - 34px) / 2;
-                visible: root.paged;
-                enabled: root.can-prev;
-                clicked => { root.page-step(-1); }
-            }
-            PagerButton {
-                x: parent.width - 24px;
-                y: (parent.height - 34px) / 2;
-                right: true;
-                visible: root.paged;
-                enabled: root.can-next;
-                clicked => { root.page-step(1); }
-            }
+                        for row[i] in root.notes : ListRow {
+                            y: i * 36px;
+                            width: parent.width - (note-flick.content-height > note-flick.height ? 6px : 0px);
+                            title: row.text;
+                            clicked => { root.item-clicked(row.id); }
+                        }
+                    }
 
-            for row[i] in root.notes : Rectangle {
-                x: root.paged ? 32px : 0px;
-                y: i * 36px;
-                width: parent.width - (root.paged ? 64px : 0px);
-                height: 34px;
-                border-radius: 10px;
-                background: note-touch.pressed ? #11141a : #1b1f27;
-
-                KindIcon {
-                    x: 12px;
-                    y: 9px;
-                    width: 16px;
-                    height: 16px;
-                    kind: 12;
+                    if note-flick.content-height > note-flick.height : Rectangle {
+                        x: parent.width - 2px;
+                        y: (-note-flick.content-y / max(1px, note-flick.content-height - note-flick.height)) * (note-flick.height - self.height);
+                        width: 2px;
+                        height: max(18px, note-flick.height * note-flick.height / max(note-flick.height, note-flick.content-height));
+                        border-radius: 1px;
+                        background: Theme.muted.with-alpha(0.6);
+                    }
                 }
 
-                Text {
-                    x: 36px;
-                    y: 0;
-                    width: parent.width - 48px;
-                    height: 100%;
-                    text: row.text;
-                    color: #f2f4f8;
-                    font-size: 15px;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-
-                note-touch := TouchArea {
-                    clicked => { root.item-clicked(row.id); }
-                }
-            }
-        }
-
-        // Detail To-do / Alarm: judul & tanggal langsung bisa diedit.
-        // Latar transparan: kartu sendiri sudah #0e1014 dengan sudut bawah membulat.
-        if root.detail-on && root.form-visible && !root.confirming : Rectangle {
-            x: 0;
-            y: 0;
-            width: 100%;
-            height: 100%;
-            background: transparent;
-
-            detail-block := TouchArea {}
-
-            if root.detail-kind == 0 : Field {
-                x: 20px;
-                y: 20px;
-                width: parent.width - 40px;
-                text <=> root.todo-name;
-                placeholder: "Task name...";
-                accepted() => { root.detail-edited(); true }
-                edited() => { root.detail-edited(); }
-                cancelled() => { root.detail-cancel(); }
-                focus-changed(f) => { root.input-focus(f); }
-            }
-
-            if root.detail-kind == 0 : Field {
-                x: 20px;
-                y: 64px;
-                width: parent.width - 40px;
-                text <=> root.todo-deadline;
-                placeholder: "Deadline (optional: 30/12 17.00, 17:00, 30m)";
-                accepted() => { root.detail-edited(); true }
-                edited() => { root.detail-edited(); }
-                cancelled() => { root.detail-cancel(); }
-                focus-changed(f) => { root.input-focus(f); }
-            }
-
-            if root.detail-kind == 1 : Field {
-                x: 20px;
-                y: 20px;
-                width: parent.width - 40px;
-                text <=> root.alarm-name;
-                placeholder: "Alarm name...";
-                accepted() => { root.detail-edited(); true }
-                edited() => { root.detail-edited(); }
-                cancelled() => { root.detail-cancel(); }
-                focus-changed(f) => { root.input-focus(f); }
-            }
-
-            if root.detail-kind == 1 : Field {
-                x: 20px;
-                y: 64px;
-                width: parent.width - 40px;
-                text <=> root.alarm-time;
-                placeholder: (root.repeat-id == 1 || root.repeat-id == 2) ? "Time (17.00)" : "Date & time (30 12 17.00)";
-                accepted() => { root.detail-edited(); true }
-                edited() => { root.detail-edited(); }
-                cancelled() => { root.detail-cancel(); }
-                focus-changed(f) => { root.input-focus(f); }
-            }
-
-            if root.detail-kind == 2 : Field {
-                x: 20px;
-                y: 20px;
-                width: parent.width - 40px;
-                text <=> root.note-title;
-                placeholder: "Title (optional)";
-                accepted() => { root.detail-edited(); true }
-                edited() => { root.detail-edited(); }
-                cancelled() => { root.detail-cancel(); }
-                focus-changed(f) => { root.input-focus(f); }
-            }
-
-            if root.detail-kind == 2 : NoteInput {
-                x: 20px;
-                y: 64px;
-                width: parent.width - 40px;
-                height: 88px;
-                text <=> root.note-text;
-                changed => { root.detail-edited(); }
-                cancelled => { root.detail-cancel(); }
-            }
-
-            Text {
-                x: 20px;
-                y: root.detail-kind == 2 ? 158px : 108px;
-                width: parent.width - 40px;
-                height: 18px;
-                text: root.error-text;
-                color: root.error-good ? #34d399 : #f87171;
-                font-size: 12px;
-                horizontal-alignment: left;
-                vertical-alignment: center;
-                opacity: root.show-error ? 1 : 0;
-            }
-
-            Rectangle {
-                x: 20px;
-                y: root.detail-kind == 2 ? 180px : 130px;
-                width: (parent.width - 56px) / 3;
-                height: 38px;
-                border-radius: 12px;
-                background: Theme.accent;
-
-                IconText {
+                // Detail To-do / Alarm / Notes
+                if root.detail-body : Rectangle {
                     x: 0;
                     y: 0;
                     width: 100%;
                     height: 100%;
-                    label: "Done";
-                    icon: 8;
-                    icon-color: #ffffff;
-                    icon-size: 14px;
-                    label-size: 14px;
+                    background: transparent;
+
+                    if root.detail-kind == 0 : Field {
+                        x: 16px;
+                        y: 16px;
+                        width: 388px;
+                        text <=> root.todo-name;
+                        placeholder: "Task name...";
+                        accepted() => { root.detail-edited(); true }
+                        edited() => { root.detail-edited(); }
+                        cancelled() => { root.detail-cancel(); }
+                        focus-changed(f) => { root.input-focus(f); }
+                    }
+
+                    if root.detail-kind == 0 : Field {
+                        x: 16px;
+                        y: 56px;
+                        width: 388px;
+                        text <=> root.todo-deadline;
+                        placeholder: "Deadline (optional: 30/12 17.00, 17:00, 30m)";
+                        accepted() => { root.detail-edited(); true }
+                        edited() => { root.detail-edited(); }
+                        cancelled() => { root.detail-cancel(); }
+                        focus-changed(f) => { root.input-focus(f); }
+                    }
+
+                    if root.detail-kind == 0 : Text {
+                        x: 16px;
+                        y: 92px;
+                        width: 388px;
+                        height: 14px;
+                        text: root.todo-deadline == "" ? "" : root.preview-todo(root.todo-deadline);
+                        color: Theme.muted;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    if root.detail-kind == 1 : Field {
+                        x: 16px;
+                        y: 16px;
+                        width: 388px;
+                        text <=> root.alarm-name;
+                        placeholder: "Alarm name...";
+                        accepted() => { root.detail-edited(); true }
+                        edited() => { root.detail-edited(); }
+                        cancelled() => { root.detail-cancel(); }
+                        focus-changed(f) => { root.input-focus(f); }
+                    }
+
+                    if root.detail-kind == 1 : Field {
+                        x: 16px;
+                        y: 56px;
+                        width: 388px;
+                        text <=> root.alarm-time;
+                        placeholder: (root.repeat-id == 1 || root.repeat-id == 2) ? "Time (17.00)" : "Date & time (30 12 17.00)";
+                        accepted() => { root.detail-edited(); true }
+                        edited() => { root.detail-edited(); }
+                        cancelled() => { root.detail-cancel(); }
+                        focus-changed(f) => { root.input-focus(f); }
+                    }
+
+                    if root.detail-kind == 1 : Text {
+                        x: 16px;
+                        y: 92px;
+                        width: 388px;
+                        height: 14px;
+                        text: root.alarm-time == "" ? "" : root.preview-alarm(root.alarm-time);
+                        color: Theme.muted;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    if root.detail-kind == 2 : Field {
+                        x: 16px;
+                        y: 16px;
+                        width: 388px;
+                        text <=> root.note-title;
+                        placeholder: "Title (optional)";
+                        accepted() => { root.detail-edited(); true }
+                        edited() => { root.detail-edited(); }
+                        cancelled() => { root.detail-cancel(); }
+                        focus-changed(f) => { root.input-focus(f); }
+                    }
+
+                    if root.detail-kind == 2 : NoteInput {
+                        x: 16px;
+                        y: 56px;
+                        width: 388px;
+                        height: 96px;
+                        text <=> root.note-text;
+                        placeholder: "Write a note...";
+                        changed => { root.detail-edited(); }
+                        cancelled => { root.detail-cancel(); }
+                        focus-changed(f) => { root.input-focus(f); }
+                    }
+
+                    Text {
+                        x: 16px;
+                        y: root.detail-kind == 2 ? 156px : 110px;
+                        width: 388px;
+                        height: 16px;
+                        text: root.error-text;
+                        color: Theme.danger;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        opacity: root.show-error ? 1 : 0;
+                    }
+
+                    TextButton {
+                        x: 16px;
+                        y: root.detail-kind == 2 ? 180px : 136px;
+                        width: 124px;
+                        label: "Done";
+                        tone: 0;
+                        clicked => { root.detail-done(); }
+                    }
+                    TextButton {
+                        x: 148px;
+                        y: root.detail-kind == 2 ? 180px : 136px;
+                        width: 124px;
+                        label: "Delete";
+                        tone: 2;
+                        clicked => { root.detail-delete(); }
+                    }
+                    TextButton {
+                        x: 280px;
+                        y: root.detail-kind == 2 ? 180px : 136px;
+                        width: 124px;
+                        label: "Cancel";
+                        tone: 1;
+                        clicked => { root.detail-cancel(); }
+                    }
                 }
 
-                detail-done-touch := TouchArea {
-                    clicked => { root.detail-done(); }
-                }
-            }
-
-            Rectangle {
-                x: 28px + (parent.width - 56px) / 3;
-                y: root.detail-kind == 2 ? 180px : 130px;
-                width: (parent.width - 56px) / 3;
-                height: 38px;
-                border-radius: 12px;
-                background: detail-delete-touch.pressed ? #b91c1c : #dc2626;
-
-                IconText {
+                // Konfirmasi hapus
+                if root.confirm-body : Rectangle {
                     x: 0;
                     y: 0;
                     width: 100%;
                     height: 100%;
-                    label: "Delete";
-                    icon: 10;
-                    icon-color: #ffffff;
-                    icon-size: 14px;
-                    label-size: 14px;
+                    background: transparent;
+
+                    Text {
+                        x: 16px;
+                        y: 16px;
+                        width: 388px;
+                        height: 40px;
+                        text: root.confirm-text;
+                        color: Theme.text;
+                        font-size: 13px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                        overflow: elide;
+                    }
+
+                    TextButton {
+                        x: 16px;
+                        y: 72px;
+                        width: 190px;
+                        label: "Yes";
+                        tone: 2;
+                        clicked => { root.confirm-delete(true); }
+                    }
+                    TextButton {
+                        x: 214px;
+                        y: 72px;
+                        width: 190px;
+                        label: "No";
+                        tone: 1;
+                        clicked => { root.confirm-delete(false); }
+                    }
                 }
 
-                detail-delete-touch := TouchArea {
-                    clicked => { root.detail-delete(); }
-                }
-            }
-
-            Rectangle {
-                x: 36px + 2 * (parent.width - 56px) / 3;
-                y: root.detail-kind == 2 ? 180px : 130px;
-                width: (parent.width - 56px) / 3;
-                height: 38px;
-                border-radius: 12px;
-                background: detail-cancel-touch.pressed ? #11141a : #1b1f27;
-
-                IconText {
+                // Alert alarm: jam besar, nama, Done / Snooze 5 min.
+                if root.alerting : Rectangle {
                     x: 0;
                     y: 0;
                     width: 100%;
                     height: 100%;
-                    label: "Cancel";
-                    icon: 9;
-                    icon-color: #f2f4f8;
-                    icon-size: 14px;
-                    label-size: 14px;
-                }
+                    background: transparent;
 
-                detail-cancel-touch := TouchArea {
-                    clicked => { root.detail-cancel(); }
-                }
-            }
-        }
+                    Text {
+                        x: 16px;
+                        y: 16px;
+                        width: 388px;
+                        height: 30px;
+                        text: root.alert-time;
+                        color: Theme.text;
+                        font-size: 24px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
 
-        // Konfirmasi hapus (kartu menyusut mengikuti isi)
-        if root.confirming && root.form-visible : Rectangle {
-            x: 0;
-            y: 0;
-            width: 100%;
-            height: 100%;
-            background: transparent;
+                    Text {
+                        x: 16px;
+                        y: 48px;
+                        width: 388px;
+                        height: 18px;
+                        text: root.alert-name;
+                        color: Theme.text;
+                        font-size: 13px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
 
-            confirm-block := TouchArea {}
-
-            Text {
-                x: 24px;
-                y: 28px;
-                width: parent.width - 48px;
-                height: 44px;
-                text: root.confirm-text;
-                color: #f2f4f8;
-                font-size: 15px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                wrap: word-wrap;
-                overflow: elide;
-            }
-
-            Rectangle {
-                x: 24px;
-                y: 86px;
-                width: parent.width / 2 - 32px;
-                height: 38px;
-                border-radius: 12px;
-                background: yes-touch.pressed ? #dc2626 : #ef4444;
-
-                IconText {
-                    x: 0;
-                    y: 0;
-                    width: 100%;
-                    height: 100%;
-                    label: "Yes";
-                    icon: 10;
-                    icon-color: #ffffff;
-                    icon-size: 15px;
-                    label-size: 15px;
-                }
-
-                yes-touch := TouchArea {
-                    clicked => { root.confirm-delete(true); }
-                }
-            }
-
-            Rectangle {
-                x: parent.width / 2 + 8px;
-                y: 86px;
-                width: parent.width / 2 - 32px;
-                height: 38px;
-                border-radius: 12px;
-                background: no-touch.pressed ? #11141a : #1b1f27;
-
-                IconText {
-                    x: 0;
-                    y: 0;
-                    width: 100%;
-                    height: 100%;
-                    label: "No";
-                    icon: 9;
-                    icon-color: #f2f4f8;
-                    icon-size: 15px;
-                    label-size: 15px;
-                }
-
-                no-touch := TouchArea {
-                    clicked => { root.confirm-delete(false); }
-                }
-            }
-        }
-
-        // Alert alarm
-        if root.alerting : Rectangle {
-            x: 0;
-            y: 0;
-            width: 100%;
-            height: 100%;
-
-            alert-block := TouchArea {}
-
-            KindIcon {
-                x: 26px;
-                y: 31px;
-                width: 20px;
-                height: 20px;
-                kind: root.alert-kind;
-            }
-
-            Text {
-                x: 56px;
-                y: 14px;
-                width: parent.width - 80px;
-                height: 56px;
-                text: root.alert-text;
-                color: #f2f4f8;
-                font-size: 15px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                wrap: word-wrap;
-            }
-
-            Rectangle {
-                x: 24px;
-                y: 86px;
-                width: 180px;
-                height: 38px;
-                border-radius: 12px;
-                background: touch-done.pressed ? #dc2626 : #ef4444;
-
-                IconText {
-                    x: 0;
-                    y: 0;
-                    width: 100%;
-                    height: 100%;
-                    label: "Done";
-                    icon: 8;
-                    icon-color: #ffffff;
-                    icon-size: 15px;
-                    label-size: 15px;
-                }
-
-                touch-done := TouchArea {
-                    clicked => { root.alert-done(); }
-                }
-            }
-
-            Rectangle {
-                x: 216px;
-                y: 86px;
-                width: 180px;
-                height: 38px;
-                border-radius: 12px;
-                background: touch-snooze.pressed ? #11141a : #1b1f27;
-
-                IconText {
-                    x: 0;
-                    y: 0;
-                    width: 100%;
-                    height: 100%;
-                    label: "Snooze 5 min";
-                    icon: 3;
-                    icon-color: #f2f4f8;
-                    icon-size: 15px;
-                    label-size: 15px;
-                }
-
-                touch-snooze := TouchArea {
-                    clicked => { root.alert-snooze(); }
+                    TextButton {
+                        x: 16px;
+                        y: 72px;
+                        width: 190px;
+                        label: "Done";
+                        tone: 0;
+                        clicked => { root.alert-done(); }
+                    }
+                    TextButton {
+                        x: 214px;
+                        y: 72px;
+                        width: 190px;
+                        label: "Snooze 5 min";
+                        tone: 1;
+                        clicked => { root.alert-snooze(); }
+                    }
                 }
             }
         }

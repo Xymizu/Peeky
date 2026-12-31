@@ -65,7 +65,7 @@ pub fn rows(items: &[Item], now: DateTime<Local>) -> Vec<Row> {
             due: i
                 .due_at
                 .map(|d| d.format("%d/%m %H.%M").to_string())
-                .unwrap_or_else(|| "—".to_string()),
+                .unwrap_or_default(),
             overdue: i.due_at.is_some_and(|d| d < now),
         })
         .collect()
@@ -180,7 +180,7 @@ mod tests {
         let list = rows(&items, now);
         let ids: Vec<&str> = list.iter().map(|r| r.id.as_str()).collect();
         assert_eq!(ids, vec!["past", "late", "nd-1", "nd-2"]);
-        assert_eq!(list[2].due, "—");
+        assert_eq!(list[2].due, "");
         assert!(!list[2].overdue);
         assert!(!list[3].overdue);
     }

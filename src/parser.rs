@@ -319,6 +319,17 @@ pub fn parse_alarm(
     })
 }
 
+/// Label preview waktu di bawah input: `Today, 17.00`, `Tomorrow, 17.00`, atau `30/12, 17.00`.
+pub fn preview_due(due: DateTime<Local>, now: DateTime<Local>) -> String {
+    let days = (due.date_naive() - now.date_naive()).num_days();
+    let label = match days {
+        0 => "Today".to_string(),
+        1 => "Tomorrow".to_string(),
+        _ => due.format("%d/%m").to_string(),
+    };
+    format!("{label}, {}", due.format("%H.%M"))
+}
+
 fn duration_due(s: &str, now: DateTime<Local>) -> Option<DateTime<Local>> {
     if s.len() < 2 {
         return None;
@@ -470,6 +481,14 @@ mod tests {
 
     fn at(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> DateTime<Local> {
         Local.with_ymd_and_hms(y, mo, d, h, mi, 0).single().unwrap()
+    }
+
+    #[test]
+    fn preview_due_labels_today_tomorrow_and_date() {
+        let now = at(2026, 12, 30, 10, 0);
+        assert_eq!(preview_due(at(2026, 12, 30, 17, 0), now), "Today, 17.00");
+        assert_eq!(preview_due(at(2026, 12, 31, 9, 5), now), "Tomorrow, 09.05");
+        assert_eq!(preview_due(at(2027, 1, 2, 7, 30), now), "02/01, 07.30");
     }
 
     fn now() -> DateTime<Local> {

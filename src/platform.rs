@@ -85,13 +85,37 @@ pub fn cursor_in_pill(window: &Window, expanded: bool) -> bool {
 }
 
 /// Ukuran kartu melebar aktual (logis); dipakai hit-test dan deteksi kursor.
-pub fn update_shape(window: &Window, edge: Edge, wide: bool, expanded: bool, w: f32, h: f32) {
+pub fn update_shape(window: &Window, edge: Edge, expanded: bool, w: f32, h: f32) {
     CARD_W.store(w.to_bits(), Ordering::Relaxed);
     CARD_H.store(h.to_bits(), Ordering::Relaxed);
     EDGE_STATE.store(edge_id(edge), Ordering::Relaxed);
-    COMPACT_WIDE.store(wide, Ordering::Relaxed);
     EXPANDED_STATE.store(expanded, Ordering::Relaxed);
     SCALE.store(window.scale_factor().to_bits(), Ordering::Relaxed);
+}
+
+/// Animasi UI Windows aktif? False berarti pengguna memilih reduced motion.
+pub fn animations_enabled() -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SystemParametersInfoW, SPI_GETCLIENTAREAANIMATION,
+        };
+
+        let mut enabled: i32 = 1;
+        let ok = unsafe {
+            SystemParametersInfoW(
+                SPI_GETCLIENTAREAANIMATION,
+                0,
+                (&mut enabled as *mut i32).cast(),
+                0,
+            )
+        };
+        ok != 0 && enabled != 0
+    }
+    #[cfg(not(windows))]
+    {
+        true
+    }
 }
 
 pub fn set_expanded(expanded: bool) {
@@ -218,7 +242,7 @@ fn current_rect(expanded: bool) -> (f32, f32, f32, f32) {
     let (w, h) = if expanded {
         card_size()
     } else {
-        layout::collapsed_size(COMPACT_WIDE.load(Ordering::Relaxed))
+        layout::collapsed_size(edge)
     };
     layout::card_rect(edge, w, h)
 }
@@ -310,26 +334,13 @@ unsafe fn show_tray_menu(hwnd: windows_sys::Win32::Foundation::HWND) {
     use windows_sys::Win32::Foundation::POINT;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, PostMessageW, SetForegroundWindow,
-        TrackPopupMenu, MF_SEPARATOR, MF_STRING, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-        WM_NULL,
+        TrackPopupMenu, MF_CHECKED, MF_SEPARATOR, MF_STRING, TPM_NONOTIFY, TPM_RETURNCMD,
+        TPM_RIGHTBUTTON, WM_NULL,
     };
 
     let menu = CreatePopupMenu();
     if menu.is_null() {
         return;
-    }
-    let glow_menu = CreatePopupMenu();
-    if !glow_menu.is_null() {
-        let current = CURRENT_GLOW.load(Ordering::Relaxed);
-        for (i, step) in store::GLOW_STEPS.iter().enumerate() {
-            let label = if *step == 0 {
-                "Off".to_string()
-            } else {
-                format!("{step} px")
-            };
-            append_item(glow_menu, 10 + i, &label, current == *step);
-        }
-        append_submenu(menu, "Glow", glow_menu);
     }
     let accent_menu = CreatePopupMenu();
     if !accent_menu.is_null() {
@@ -339,14 +350,18 @@ unsafe fn show_tray_menu(hwnd: windows_sys::Win32::Foundation::HWND) {
         }
         append_submenu(menu, "Accent", accent_menu);
     }
-    let glow_color_menu = CreatePopupMenu();
-    if !glow_color_menu.is_null() {
-        let current = CURRENT_GLOW_COLOR.load(Ordering::Relaxed);
-        for (i, (name, _)) in store::GLOW_PRESETS.iter().enumerate() {
-            append_item(glow_color_menu, 30 + i, name, current == i);
-        }
-        append_submenu(menu, "Glow color", glow_color_menu);
-    }
+    let clock = wide("Clock");
+    AppendMenuW(
+        menu,
+        MF_STRING
+            | if CURRENT_CLOCK.load(Ordering::Relaxed) {
+                MF_CHECKED
+            } else {
+                0
+            },
+        40,
+        clock.as_ptr(),
+    );
     AppendMenuW(menu, MF_SEPARATOR, 0, std::ptr::null());
     let quit = wide("Quit Peeky");
     AppendMenuW(menu, MF_STRING, 1, quit.as_ptr());
@@ -370,12 +385,10 @@ unsafe fn show_tray_menu(hwnd: windows_sys::Win32::Foundation::HWND) {
         // PostQuitMessage tidak menghentikan event loop Slint; timer utama yang keluar.
         QUIT_REQUESTED.store(true, Ordering::Relaxed);
         None
-    } else if (10..10 + store::GLOW_STEPS.len()).contains(&cmd) {
-        Some(SettingChange::Glow(store::GLOW_STEPS[cmd - 10]))
     } else if (20..20 + store::ACCENT_PRESETS.len()).contains(&cmd) {
         Some(SettingChange::Accent(cmd - 20))
-    } else if (30..30 + store::GLOW_PRESETS.len()).contains(&cmd) {
-        Some(SettingChange::GlowColor(cmd - 30))
+    } else if cmd == 40 {
+        Some(SettingChange::Clock(!CURRENT_CLOCK.load(Ordering::Relaxed)))
     } else {
         None
     };
@@ -386,21 +399,19 @@ unsafe fn show_tray_menu(hwnd: windows_sys::Win32::Foundation::HWND) {
     }
 }
 
-/// Perubahan pengaturan yang dipilih dari submenu tray.
+/// Perubahan pengaturan yang dipilih dari menu tray.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingChange {
-    Glow(u8),
     Accent(usize),
-    GlowColor(usize),
+    Clock(bool),
 }
 
 pub fn take_setting_change() -> Option<SettingChange> {
     PENDING_SETTING.lock().ok().and_then(|mut p| p.take())
 }
 
-/// Sinkronkan centang submenu tray dengan pengaturan aktif.
-pub fn update_tray_settings(glow: u8, accent: &str, glow_color: &str) {
-    CURRENT_GLOW.store(glow, Ordering::Relaxed);
+/// Sinkronkan centang menu tray dengan pengaturan aktif.
+pub fn update_tray_settings(accent: &str, clock_on: bool) {
     CURRENT_ACCENT.store(
         store::ACCENT_PRESETS
             .iter()
@@ -408,13 +419,7 @@ pub fn update_tray_settings(glow: u8, accent: &str, glow_color: &str) {
             .unwrap_or(usize::MAX),
         Ordering::Relaxed,
     );
-    CURRENT_GLOW_COLOR.store(
-        store::GLOW_PRESETS
-            .iter()
-            .position(|(_, h)| *h == glow_color)
-            .unwrap_or(usize::MAX),
-        Ordering::Relaxed,
-    );
+    CURRENT_CLOCK.store(clock_on, Ordering::Relaxed);
 }
 
 pub fn take_quit_request() -> bool {
@@ -423,9 +428,8 @@ pub fn take_quit_request() -> bool {
 
 static HWND: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 static EDGE_STATE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
-static COMPACT_WIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static EXPANDED_STATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-static CARD_W: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(580.0f32.to_bits());
+static CARD_W: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(420.0f32.to_bits());
 static CARD_H: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(192.0f32.to_bits());
 static SCALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1.0f32.to_bits());
 static OLD_PROC: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
@@ -434,9 +438,8 @@ static DRAGGING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 static PASSTHROUGH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static PENDING_CLOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static QUIT_REQUESTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-static CURRENT_GLOW: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(6);
 static CURRENT_ACCENT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-static CURRENT_GLOW_COLOR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static CURRENT_CLOCK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static PENDING_SETTING: std::sync::Mutex<Option<SettingChange>> = std::sync::Mutex::new(None);
 static DRAG: std::sync::Mutex<Option<DragState>> = std::sync::Mutex::new(None);
 static PENDING_DRAG: std::sync::Mutex<Option<(Edge, i32)>> = std::sync::Mutex::new(None);
@@ -589,17 +592,18 @@ unsafe fn finish_drag(hwnd: windows_sys::Win32::Foundation::HWND, drag: DragStat
     let win_x = (drag.start_window.0 + cursor.x - drag.start_cursor.0) as f32;
     let win_y = (drag.start_window.1 + cursor.y - drag.start_cursor.1) as f32;
     let scale = stored_scale();
-    let (cw, ch) = layout::collapsed_size(COMPACT_WIDE.load(Ordering::Relaxed));
-    let (rx, ry, rw, rh) =
-        layout::card_rect(edge_from_id(EDGE_STATE.load(Ordering::Relaxed)), cw, ch);
+    let current_edge = edge_from_id(EDGE_STATE.load(Ordering::Relaxed));
+    let (cw, ch) = layout::collapsed_size(current_edge);
+    let (rx, ry, rw, rh) = layout::card_rect(current_edge, cw, ch);
     let cx = (win_x + (rx + rw / 2.0) * scale) / scale;
     let cy = (win_y + (ry + rh / 2.0) * scale) / scale;
     let sw = GetSystemMetrics(SM_CXSCREEN) as f32 / scale;
     let sh = GetSystemMetrics(SM_CYSCREEN) as f32 / scale;
     let edge = layout::snap_edge(cx, cy, sw, sh);
+    let (ew, eh) = layout::collapsed_size(edge);
     let extent = match edge {
-        Edge::Top | Edge::Bottom => cw,
-        Edge::Left | Edge::Right => ch,
+        Edge::Top | Edge::Bottom => ew,
+        Edge::Left | Edge::Right => eh,
     };
     let offset = layout::snap_offset(edge, cx, cy, extent, sw, sh);
     let (ox, oy) = layout::window_origin(edge, offset as f32, sw, sh);
