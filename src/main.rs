@@ -306,12 +306,10 @@ fn close_island(ui: &IslandWindow, app: &mut App) {
     app.detail = None;
     app.confirm = None;
     ui.set_detail_on(false);
-    app.mode = Mode::Todo;
     app.repeat = Repeat::None;
     app.form_open = false;
     ui.set_form_open(false);
     ui.set_confirming(false);
-    ui.set_mode_id(Mode::Todo.id());
     ui.set_repeat_id(0);
     clear_fields(ui);
     ui.set_expanded(false);
@@ -891,7 +889,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let app = state.borrow();
         (app.settings.edge, app.settings.offset)
     };
-    ui.set_mode_id(Mode::Todo.id());
+    ui.set_mode_id(state.borrow().mode.id());
     ui.set_repeat_id(0);
     ui.set_day_idx(Local::now().weekday().num_days_from_monday() as i32);
     ui.set_edge_id(edge_id(initial_edge));
@@ -1024,13 +1022,12 @@ fn main() -> Result<(), slint::PlatformError> {
             let inside = cursor_inside || app.detail.is_some() || app.confirm.is_some();
             if app.hover.update(inside, Instant::now()) {
                 if app.hover.expanded && app.active.is_none() {
-                    app.mode = Mode::Todo;
                     app.repeat = Repeat::None;
                     app.form_open = false;
                     app.detail = None;
                     app.confirm = None;
                     app.day = Local::now().weekday().num_days_from_monday() as usize;
-                    ui.set_mode_id(Mode::Todo.id());
+                    ui.set_mode_id(app.mode.id());
                     ui.set_repeat_id(0);
                     ui.set_day_idx(app.day as i32);
                     ui.set_form_open(false);
