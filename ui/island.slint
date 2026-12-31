@@ -487,7 +487,7 @@ component CompactContent inherits Rectangle {
         background: transparent;
 
         KindIcon {
-            x: root.vertical ? 8px : 10px;
+            x: root.vertical ? 8px : 16px;
             y: root.vertical ? 10px : (parent.height - 16px) / 2;
             width: 16px;
             height: 16px;
@@ -496,9 +496,9 @@ component CompactContent inherits Rectangle {
         }
 
         if !root.vertical : Text {
-            x: 32px;
+            x: 40px;
             y: 0;
-            width: parent.width - 78px;
+            width: parent.width - 98px;
             height: 100%;
             text: root.event-text;
             color: Theme.text;
@@ -508,7 +508,7 @@ component CompactContent inherits Rectangle {
         }
 
         Text {
-            x: root.vertical ? 0px : parent.width - 42px;
+            x: root.vertical ? 0px : parent.width - 50px;
             y: root.vertical ? 40px : 0px;
             width: root.vertical ? parent.width : 34px;
             height: root.vertical ? 20px : parent.height;
